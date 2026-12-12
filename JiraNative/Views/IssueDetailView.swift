@@ -4,7 +4,7 @@ import SwiftUI
 /// Shown in the board's issue modal and in standalone issue windows.
 struct IssueDetailView: View {
     let key: String
-    /// Navigates to another issue (the parent link) in the same place.
+    /// Navigates to another issue (the parent, a linked issue, or back) in the same place.
     var onOpen: (String) -> Void
     /// Shown as a close button when set (the board modal).
     var onClose: (() -> Void)?
@@ -34,6 +34,14 @@ struct IssueDetailView: View {
     @State private var inlineComposer: InlineComposer?
     @State private var deleting: Comment?
     @State private var linkCopied = false
+    @State private var showSprints = false
+    @State private var showLinks = false
+
+    // Back navigation
+    /// Issues to go back to, most recent last.
+    @State private var history: [String] = []
+    /// The key this view just asked for, to tell its own navigation from a change made outside it.
+    @State private var requested: String?
 
     var body: some View {
         Group {
@@ -46,6 +54,9 @@ struct IssueDetailView: View {
                 } description: {
                     Text(message)
                 } actions: {
+                    if let previous = history.last {
+                        Button("Back to \(previous)", action: goBack).pointerStyle(.link)
+                    }
                     Button("Try Again") { Task { await load(fresh: true) } }.pointerStyle(.link)
                 }
             case .loaded(let detail, let rich):
@@ -55,6 +66,12 @@ struct IssueDetailView: View {
         .foregroundStyle(Theme.text)
         .background(Theme.card)
         .task(id: key) { await load(fresh: false) }
+        .onChange(of: key) { _, now in
+            if now != requested { history = [] }
+            requested = nil
+            showSprints = false
+            showLinks = false
+        }
         .task(id: "\(key)|\(loadedIssue?.fields.status.id ?? "")") { await loadTransitions() }
         // A change made elsewhere (a drag on the board) shows here too.
         .onChange(of: boardCopy.map(Self.signature)) { _, now in
@@ -72,6 +89,20 @@ struct IssueDetailView: View {
         } message: {
             Text(actionError ?? "")
         }
+    }
+
+    /// Follows a link to another issue, remembering this one for Back.
+    private func follow(_ other: String) {
+        guard other != key else { return }
+        history.append(key)
+        requested = other
+        onOpen(other)
+    }
+
+    private func goBack() {
+        guard let previous = history.popLast() else { return }
+        requested = previous
+        onOpen(previous)
     }
 
     private var loadedIssue: Issue? {
@@ -212,13 +243,20 @@ struct IssueDetailView: View {
         let type = f.issuetype?.name ?? ""
         let starred = stars.isStarred(key)
         return HStack(spacing: 8) {
+            if let previous = history.last {
+                Button(action: goBack) { Image(systemName: "chevron.left") }
+                    .keyboardShortcut("[")
+                    .help("Back to \(previous) (⌘[)")
+                    .accessibilityLabel("Back to \(previous)")
+                    .pointerStyle(.link)
+            }
             RoundedRectangle(cornerRadius: 3)
                 .fill(issueTypeColors[type.lowercased()] ?? .gray)
                 .frame(width: UIScale.pt(14), height: UIScale.pt(14))
                 .help(type)
                 .accessibilityLabel(type)
             if let parent = f.parent {
-                Button("\(parent.key) /") { onOpen(parent.key) }
+                Button("\(parent.key) /") { follow(parent.key) }
                     .buttonStyle(.link)
                     .help(parent.fields?.summary ?? parent.key)
                     .pointerStyle(.link)
@@ -347,7 +385,8 @@ struct IssueDetailView: View {
                     if sprints.isEmpty {
                         Text("—")
                     } else {
-                        VStack(alignment: .leading, spacing: 2) {
+                        ExpandableField(summary: sprints.count == 1 ? "1 sprint" : "\(sprints.count) sprints",
+                                        spacing: 2, isExpanded: $showSprints) {
                             ForEach(sprints.reversed()) { sprint in
                                 HStack(spacing: 6) {
                                     Text(sprint.name).foregroundStyle(sprint.state == "closed" ? Theme.muted : .primary)
@@ -362,6 +401,7 @@ struct IssueDetailView: View {
                     }
                 }
             }
+            field("Linked issues") { linkedIssues(d) }
             if !f.labels.isEmpty {
                 field("Labels") {
                     HStack(spacing: 4) {
@@ -371,6 +411,23 @@ struct IssueDetailView: View {
                                 .padding(.horizontal, 4).padding(.vertical, 1)
                                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: 3))
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func linkedIssues(_ d: IssueDetail) -> some View {
+        let groups = d.linkGroups
+        if groups.isEmpty {
+            Text("—")
+        } else {
+            let count = groups.reduce(0) { $0 + $1.issues.count }
+            ExpandableField(summary: count == 1 ? "1 issue" : "\(count) issues", spacing: 8, isExpanded: $showLinks) {
+                ForEach(groups, id: \.relation) { group in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(group.relation).font(.ui(.caption)).foregroundStyle(Theme.muted)
+                        ForEach(group.issues) { LinkedIssueRow(issue: $0, onOpen: follow) }
                     }
                 }
             }
@@ -413,6 +470,52 @@ struct StatusBadge: View {
             .padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(color)
             .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+/// A field value that stays folded to a one-line summary until clicked.
+struct ExpandableField<Content: View>: View {
+    let summary: String
+    let spacing: CGFloat
+    @Binding var isExpanded: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { isExpanded.toggle() } label: {
+                HStack(spacing: 4) {
+                    Text(summary)
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.ui(.caption2))
+                        .foregroundStyle(Theme.muted)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isExpanded ? "Collapse" : "Expand")
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .pointerStyle(.link)
+            if isExpanded {
+                VStack(alignment: .leading, spacing: spacing) { content }
+            }
+        }
+    }
+}
+
+struct LinkedIssueRow: View {
+    let issue: IssueLink.Linked
+    let onOpen: (String) -> Void
+
+    var body: some View {
+        let summary = issue.fields?.summary ?? ""
+        HStack(spacing: 6) {
+            Button(issue.key) { onOpen(issue.key) }
+                .buttonStyle(.link)
+                .pointerStyle(.link)
+                .fixedSize()
+            Text(summary).lineLimit(1).truncationMode(.tail).help(summary)
+            if let status = issue.fields?.status { StatusBadge(status: status).fixedSize() }
+        }
     }
 }
 

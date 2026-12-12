@@ -62,7 +62,7 @@ final class DetailStore {
         let client = try client()
         let rich = await richTextFields()
         let fields = (["summary", "description", "status", "assignee", "reporter", "priority", "issuetype",
-                       "comment", "parent", "labels", "attachment", "timetracking", "components", estField, sprintFieldId] + rich.map(\.id))
+                       "comment", "parent", "labels", "attachment", "timetracking", "components", "issuelinks", estField, sprintFieldId] + rich.map(\.id))
             .compactMap { $0 }.joined(separator: ",")
         let encoded = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key
         return try await client.get("rest/api/3/issue/\(encoded)?fields=\(fields)")

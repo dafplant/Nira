@@ -91,6 +91,7 @@ Changing the site, email, token or boards reloads the board once you stop typing
 - ⌘R refresh. The board also refreshes itself every 15 minutes.
 - ⇧⌘B backlog
 - ⇧⌘S starred issues
+- ⌘[ back to the previous issue, after following a link in an issue
 
 ### Troubleshooting
 
