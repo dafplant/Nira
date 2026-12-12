@@ -30,6 +30,7 @@ struct EpicsView: View {
 
     var body: some View {
         content
+            .uiScaled()
             .frame(minWidth: 560, minHeight: 360)
             .navigationTitle("Epics")
             .navigationSubtitle(board.boardName)
@@ -45,11 +46,11 @@ struct EpicsView: View {
                 }
                 .help("Filter by assignee").pointerStyle(.link)
                 .popover(isPresented: $showPeople, arrowEdge: .bottom) {
-                    PeoplePicker(people: epicPeople, selection: $people, meId: board.me?.accountId)
+                    PeoplePicker(people: epicPeople, selection: $people, meId: board.me?.accountId).uiScaled()
                 }
-                Button { refreshes += 1 } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .disabled(isLoading).help("Refresh").pointerStyle(.link)
+                RefreshButton(isLoading: isLoading) { refreshes += 1 }
             }
+            .standardToolbarSize()
             .task(id: Request(boardId: settings.currentBoardId, showDone: showDone, refresh: refreshes)) { await load() }
             .onChange(of: people) { UserDefaults.standard.set(Array(people), forKey: "epics.people") }
     }

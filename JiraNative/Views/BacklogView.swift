@@ -37,6 +37,7 @@ struct BacklogView: View {
 
     var body: some View {
         content
+            .uiScaled()
             .frame(minWidth: 560, minHeight: 360)
             .navigationTitle("Backlog")
             .navigationSubtitle(board.boardName)
@@ -49,7 +50,7 @@ struct BacklogView: View {
                 }
                 .help("Filter by assignee").pointerStyle(.link)
                 .popover(isPresented: $showPeople, arrowEdge: .bottom) {
-                    PeoplePicker(people: backlogPeople, selection: $people, meId: board.me?.accountId)
+                    PeoplePicker(people: backlogPeople, selection: $people, meId: board.me?.accountId).uiScaled()
                 }
                 Button { showEpics.toggle() } label: {
                     Label(BoardStore.label(for: epics, among: backlogEpics),
@@ -58,11 +59,11 @@ struct BacklogView: View {
                 }
                 .help("Filter by epic").pointerStyle(.link)
                 .popover(isPresented: $showEpics, arrowEdge: .bottom) {
-                    EpicPicker(epics: backlogEpics, selection: $epics)
+                    EpicPicker(epics: backlogEpics, selection: $epics).uiScaled()
                 }
-                Button { Task { await load() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .disabled(isLoading).help("Refresh").pointerStyle(.link)
+                RefreshButton(isLoading: isLoading) { Task { await load() } }
             }
+            .standardToolbarSize()
             .task(id: settings.currentBoardId) { groups = []; await load() }
             .onChange(of: people) { UserDefaults.standard.set(Array(people), forKey: "backlog.people") }
             .onChange(of: epics) { UserDefaults.standard.set(Array(epics), forKey: "backlog.epics") }

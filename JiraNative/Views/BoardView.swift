@@ -8,16 +8,16 @@ struct BoardView: View {
     var body: some View {
         @Bindable var board = board
         content
+            .uiScaled()
             .searchable(text: $board.query, placement: .toolbar, prompt: "Filter issues")
             .toolbar {
                 ToolbarItem {
-                    Button { Task { await board.refreshIssues() } } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
+                    RefreshButton(isLoading: board.isLoading, lastLoad: board.lastLoad) {
+                        Task { await board.refreshIssues() }
                     }
-                    .disabled(board.isLoading)
-                    .help(board.lastLoad.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "Refresh").pointerStyle(.link)
                 }
             }
+            .standardToolbarSize()
             .overlay {
                 if let key = board.selectedKey {
                     IssueModal(key: key, onOpen: { board.selectedKey = $0 }, onClose: { board.selectedKey = nil })

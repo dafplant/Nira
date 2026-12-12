@@ -25,12 +25,13 @@ struct StarredView: View {
                 }
             }
         }
+        .uiScaled()
         .frame(minWidth: 520, minHeight: 320)
         .navigationTitle("Starred")
         .toolbar {
-            Button { Task { await load() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                .disabled(isLoading).pointerStyle(.link)
+            RefreshButton(isLoading: isLoading) { Task { await load() } }
         }
+        .standardToolbarSize()
         .task(id: stars.stars.map(\.key)) { await load() }
     }
 

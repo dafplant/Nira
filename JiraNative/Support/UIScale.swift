@@ -72,6 +72,10 @@ struct UIScaled: ViewModifier {
 
 extension View {
     func uiScaled() -> some View { modifier(UIScaled()) }
+
+    /// Keeps toolbar items and the search field at macOS's standard size: larger controls distort them.
+    /// Apply straight after `.toolbar`, with `.uiScaled()` on the content before it.
+    func standardToolbarSize() -> some View { font(.body).controlSize(.regular) }
 }
 
 /// View menu items: Bigger, Smaller, Actual Size.
