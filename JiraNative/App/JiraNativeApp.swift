@@ -34,6 +34,7 @@ struct JiraNativeApp: App {
                 .tint(Theme.accent)
         }
         .commands {
+            SidebarCommands()
             TextSizeCommands()
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await board.refreshIssues() } }
@@ -42,6 +43,7 @@ struct JiraNativeApp: App {
             CommandGroup(after: .windowArrangement) {
                 OpenStarredButton()
                 OpenBacklogButton()
+                OpenEpicsButton()
             }
         }
 
@@ -58,6 +60,19 @@ struct JiraNativeApp: App {
         // Future sprints and the backlog of the configured board, as a tab of the board window.
         Window("Backlog", id: "backlog") {
             BacklogView()
+                .uiScaled()
+                .tint(Theme.accent)
+                .environment(settings)
+                .environment(board)
+                .environment(stars)
+                .environment(details)
+                .background(TabJoiner())
+        }
+        .defaultSize(width: 900, height: 700)
+
+        // Epics in the board's projects, as a tab of the board window.
+        Window("Epics", id: "epics") {
+            EpicsView()
                 .uiScaled()
                 .tint(Theme.accent)
                 .environment(settings)
@@ -121,5 +136,14 @@ private struct OpenBacklogButton: View {
     var body: some View {
         Button("Backlog") { IssueTabs.openBacklog(with: openWindow) }
             .keyboardShortcut("b", modifiers: [.command, .shift])
+    }
+}
+
+private struct OpenEpicsButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Epics") { IssueTabs.openEpics(with: openWindow) }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
     }
 }

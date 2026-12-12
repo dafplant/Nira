@@ -44,6 +44,23 @@ nonisolated struct JiraClient: Sendable {
         }
     }
 
+    /// Every issue matching a JQL query.
+    func searchAll(_ jql: String, fields: String) async throws -> [Issue] {
+        var out: [Issue] = []
+        var token: String?
+        while true {
+            var c = URLComponents()
+            c.queryItems = [.init(name: "jql", value: jql), .init(name: "fields", value: fields), .init(name: "maxResults", value: "1000")]
+            if let token { c.queryItems?.append(.init(name: "nextPageToken", value: token)) }
+            // URLComponents leaves "+" alone, but Jira reads it as a space.
+            let query = (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+            let page: Page<Issue> = try await get("rest/api/3/search/jql?\(query)")
+            out += page.items
+            guard let next = page.nextPageToken, next != token, page.isLast != true else { return out }
+            token = next
+        }
+    }
+
     /// Raw bytes of an attachment. Jira redirects to a signed media URL; the redirect
     /// drops the Authorization header so the credentials never leave the Jira site.
     func attachmentData(id: String) async throws -> Data {

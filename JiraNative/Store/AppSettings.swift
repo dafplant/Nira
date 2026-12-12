@@ -11,7 +11,7 @@ final class AppSettings {
     var baseURL: String { didSet { defaults.set(baseURL, forKey: "baseURL") } }
     /// One or more board IDs, comma or space separated (e.g. "12, 34").
     var boardId: String { didSet { defaults.set(boardId, forKey: "boardId") } }
-    /// The board picked in the toolbar switcher, when there's more than one.
+    /// The board picked in the sidebar, when there's more than one.
     var activeBoardId: Int { didSet { defaults.set(activeBoardId, forKey: "activeBoardId") } }
     /// Read from the Keychain once per launch; written back only by `saveToken`.
     private(set) var token: String

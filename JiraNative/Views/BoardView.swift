@@ -2,11 +2,7 @@ import SwiftUI
 
 struct BoardView: View {
     @Environment(BoardStore.self) private var board
-    @Environment(AppSettings.self) private var settings
-    @Environment(StarStore.self) private var stars
     @Environment(DetailStore.self) private var details
-    @Environment(\.openWindow) private var openWindow
-    @State private var showPeople = false
     @State private var prompter = TransitionPrompter()
 
     var body: some View {
@@ -14,55 +10,6 @@ struct BoardView: View {
         content
             .searchable(text: $board.query, placement: .toolbar, prompt: "Filter issues")
             .toolbar {
-                if settings.boardIds.count > 1 {
-                    ToolbarItem(placement: .navigation) {
-                        Picker("Board", selection: Binding(
-                            get: { settings.currentBoardId ?? 0 },
-                            set: { settings.activeBoardId = $0 })) {
-                            ForEach(settings.boardIds, id: \.self) { id in
-                                Text(board.boardNames[id] ?? "Board \(id)").tag(id)
-                            }
-                        }
-                        .help("Switch board")
-                    }
-                }
-                if let sprints = board.sprints, sprints.count > 1 {
-                    ToolbarItem {
-                        Picker("Sprint", selection: $board.sprintId) {
-                            ForEach(sprints) { Text($0.name).tag(Optional($0.id)) }
-                        }
-                        .onChange(of: board.sprintId) { Task { await board.refreshIssues() } }
-                    }
-                }
-                ToolbarItem {
-                    Toggle(isOn: $board.onlyMine) {
-                        Label("Only mine", systemImage: "person.crop.circle")
-                    }
-                    .help("Only my issues")
-                }
-                ToolbarItem {
-                    Button { showPeople.toggle() } label: {
-                        Label(board.peopleLabel, systemImage: board.people.isEmpty ? "person.2" : "person.2.fill")
-                            .labelStyle(.titleAndIcon)
-                    }
-                    .help("Filter by assignee").pointerStyle(.link)
-                    .popover(isPresented: $showPeople, arrowEdge: .bottom) {
-                        PeoplePicker(people: board.boardPeople, selection: $board.people, meId: board.me?.accountId)
-                    }
-                }
-                ToolbarItem {
-                    Button { IssueTabs.openBacklog(with: openWindow) } label: {
-                        Label("Backlog", systemImage: "list.bullet.rectangle")
-                    }
-                    .help("Backlog (⇧⌘B)").pointerStyle(.link)
-                }
-                ToolbarItem {
-                    Button { openWindow(id: "starred") } label: {
-                        Label("Starred", systemImage: "star")
-                    }
-                    .badge(stars.stars.count)
-                    .help("Starred issues (⇧⌘S)").pointerStyle(.link)
-                }
                 ToolbarItem {
                     Button { Task { await board.refreshIssues() } } label: {
                         Label("Refresh", systemImage: "arrow.clockwise")

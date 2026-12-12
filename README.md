@@ -2,9 +2,10 @@
 
 A native macOS app for Jira Cloud boards. 5MB install, ~150MB RAM usage
 
-- Sprint boards and the backlog, with a switcher for several boards
+- Sprint boards and the backlog, with a sidebar to switch boards and filter by assignee
 - Drag cards to change status; assign, log work and comment (with mentions and images)
-- Issue details in their own windows or tabs, and starred issues
+- An epics list, and filtering by epic on the board and backlog
+- Issue details in their own windows or tabs, and starred issues and epics
 - A menu bar icon with your issues, plus notifications when you're assigned or mentioned
 
 Nira talks to your Jira site directly, with your email and an API token. Nothing goes through a third-party server. The token is stored in your login keychain.
@@ -81,7 +82,7 @@ BOARD_ID=12, 34   # one ID or several, separated by commas
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Jira site         | Must be https.                                                                                                                                                                        |
 | Email / API token | Used for Basic auth. To change the token, paste a new one and save it.                                                                                                                |
-| Boards            | Any number. With more than one, a **Board** switcher appears at the left of the toolbar. The board, sprint picker and backlog all follow it, and the last board picked is remembered. |
+| Boards            | Any number. They're listed in the sidebar. The board, sprints and backlog all follow the one picked there, and the last board picked is remembered. |
 | Text size         | Also View › Bigger Text (⌘=), Smaller Text (⌘−), Actual Size Text (⌘0).                                                                                                               |
 
 Changing the site, email, token or boards reloads the board once you stop typing.
@@ -89,7 +90,9 @@ Changing the site, email, token or boards reloads the board once you stop typing
 ### Shortcuts
 
 - ⌘R refresh. The board also refreshes itself every 15 minutes.
+- ⌃⌘S show or hide the sidebar. It also hides itself while the window is narrow.
 - ⇧⌘B backlog
+- ⇧⌘E epics
 - ⇧⌘S starred issues
 - ⌘[ back to the previous issue, after following a link in an issue
 
@@ -107,7 +110,7 @@ Nira covers day-to-day board work. For anything else, use the Jira site. Right-c
 - **No editing fields.** Summary, description, priority, labels, components, story points, due date, links and custom fields are read-only. Only status (via transitions), assignee and remaining estimate can change.
 - **No planning.** You can't rank issues, move them between sprints and the backlog, or start, complete or edit sprints. The backlog is read-only.
 - **Active sprint only.** The board can't show closed sprints or reports (burndown, velocity and so on).
-- **Simple search.** The search box filters the loaded issues by text and assignee. You can't write JQL or use saved filters, quick filters or swimlanes.
+- **Simple search.** The search box filters the loaded issues by text (including parent and epic, by key or title), assignee and epic. You can't write JQL or use saved filters, quick filters or swimlanes.
 - **Basic comments.** Comments are plain text with mentions and images. A comment with other formatting (tables, code, lists and so on) must be edited in Jira.
 - **No attachment management.** You can view and open attachments. You can only add images, inside a comment, and you can't delete attachments.
 - **No watching or voting.** Stars are local to Nira, not Jira watchers.
@@ -118,7 +121,7 @@ Nira covers day-to-day board work. For anything else, use the Jira site. Right-c
 - `App/` app entry, scenes, menu commands
 - `Jira/` `JiraClient` (Basic auth, paging), Codable models
 - `Store/` `AppSettings` (connection settings), `BoardStore` (board state and filters; writes in `BoardStore+Actions`), `DetailStore`, `StarStore`, `InboxStore` (menu bar issues, assigned/mention notifications)
-- `Views/` board, columns, cards, settings, board picker
+- `Views/` sidebar, board, columns, cards, settings, board picker
 - `Support/` Keychain and Jira duration helpers
 
 The project uses Xcode's synchronized folders, so new `.swift` files under `JiraNative/` are picked up automatically.

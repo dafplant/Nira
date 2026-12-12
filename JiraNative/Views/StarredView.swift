@@ -17,7 +17,7 @@ struct StarredView: View {
         Group {
             if stars.stars.isEmpty {
                 ContentUnavailableView("Nothing starred yet", systemImage: "star",
-                                       description: Text("Right-click a card on the board and choose Star."))
+                                       description: Text("Right-click a card on the board and choose Star, or star an epic in the Epics list."))
             } else {
                 List {
                     section("Epics", stars.stars.filter { typeName($0) == "epic" })

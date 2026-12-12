@@ -5,9 +5,6 @@ import SwiftUI
 struct BacklogView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(BoardStore.self) private var board
-    @Environment(StarStore.self) private var stars
-    @Environment(\.openURL) private var openURL
-    @Environment(\.openWindow) private var openWindow
 
     private struct Bucket: Identifiable {
         var id: String
@@ -15,7 +12,10 @@ struct BacklogView: View {
         var issues: [Issue]
     }
 
-    @State private var groups: [Bucket] = []
+    @State private var groups: [Bucket] = [] {
+        didSet { epicIndex = EpicIndex(groups.flatMap(\.issues)) }
+    }
+    @State private var epicIndex = EpicIndex()
     @State private var isLoading = false
     @State private var error: String?
     @State private var query = ""
@@ -23,9 +23,16 @@ struct BacklogView: View {
     /// Picked assignees (account ids, or `BoardStore.unassigned`). Empty means everyone.
     @State private var people = Set(UserDefaults.standard.stringArray(forKey: "backlog.people") ?? [])
     @State private var showPeople = false
+    /// Picked epics (keys, or `EpicRef.none`). Empty means every epic.
+    @State private var epics = Set(UserDefaults.standard.stringArray(forKey: "backlog.epics") ?? [])
+    @State private var showEpics = false
 
     private var backlogPeople: [BoardStore.Person] {
         BoardStore.people(in: groups.flatMap(\.issues), meId: board.me?.accountId)
+    }
+
+    private var backlogEpics: [BoardStore.EpicOption] {
+        BoardStore.epics(in: groups.flatMap(\.issues), index: epicIndex)
     }
 
     var body: some View {
@@ -44,11 +51,21 @@ struct BacklogView: View {
                 .popover(isPresented: $showPeople, arrowEdge: .bottom) {
                     PeoplePicker(people: backlogPeople, selection: $people, meId: board.me?.accountId)
                 }
+                Button { showEpics.toggle() } label: {
+                    Label(BoardStore.label(for: epics, among: backlogEpics),
+                          systemImage: epics.isEmpty ? "bolt" : "bolt.fill")
+                        .labelStyle(.titleAndIcon)
+                }
+                .help("Filter by epic").pointerStyle(.link)
+                .popover(isPresented: $showEpics, arrowEdge: .bottom) {
+                    EpicPicker(epics: backlogEpics, selection: $epics)
+                }
                 Button { Task { await load() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .disabled(isLoading).help("Refresh").pointerStyle(.link)
             }
             .task(id: settings.currentBoardId) { groups = []; await load() }
             .onChange(of: people) { UserDefaults.standard.set(Array(people), forKey: "backlog.people") }
+            .onChange(of: epics) { UserDefaults.standard.set(Array(epics), forKey: "backlog.epics") }
     }
 
     @ViewBuilder private var content: some View {
@@ -74,7 +91,7 @@ struct BacklogView: View {
                 ForEach(groups) { group in
                     let shown = group.issues.filter(matches)
                     Section(isExpanded: expanded(group.id)) {
-                        ForEach(shown) { row($0) }
+                        ForEach(shown) { IssueListRow(issue: $0) }
                     } header: {
                         Text("\(group.title) (\(shown.count == group.issues.count ? "\(shown.count)" : "\(shown.count) of \(group.issues.count)"))")
                     }
@@ -91,65 +108,12 @@ struct BacklogView: View {
 
     private func matches(_ issue: Issue) -> Bool {
         if !people.isEmpty && !people.contains(issue.fields.assignee?.accountId ?? BoardStore.unassigned) { return false }
+        if !epics.isEmpty && !epics.contains(epicIndex.filterId(issue)) { return false }
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
         guard !terms.isEmpty else { return true }
         let f = issue.fields
-        let hay = "\(issue.key) \(f.summary) \(f.labels.joined(separator: " ")) \(f.parent?.fields?.summary ?? "") \(f.assignee?.displayName ?? "")".lowercased()
+        let hay = "\(issue.key) \(f.summary) \(f.labels.joined(separator: " ")) \(epicIndex.searchText(issue)) \(f.assignee?.displayName ?? "")".lowercased()
         return terms.allSatisfy { hay.contains($0) }
-    }
-
-    private func row(_ issue: Issue) -> some View {
-        let f = issue.fields
-        let type = f.issuetype?.name ?? ""
-        return HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(issueTypeColors[type.lowercased()] ?? .gray)
-                .frame(width: UIScale.pt(12), height: UIScale.pt(12))
-                .help(type)
-            Text(issue.key).font(.ui(.callout).monospaced()).foregroundStyle(Theme.muted)
-            Text(f.summary).lineLimit(1)
-            if stars.isStarred(issue.key) {
-                Image(systemName: "star.fill").font(.ui(.caption2)).foregroundStyle(Theme.star).help("Starred")
-            }
-            Spacer(minLength: 8)
-            if let parent = f.parentLabel {
-                Text(parent).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            if let est = board.estimate(for: issue) {
-                Text(est)
-                    .font(.ui(.caption).monospacedDigit())
-                    .foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Theme.panel, in: Capsule())
-                    .help(board.estLabel)
-            }
-            Text(f.status.name)
-                .font(.ui(.caption))
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 3))
-            AvatarView(user: f.assignee, size: 20)
-        }
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
-        .onTapGesture { IssueTabs.open(issue.key, with: openWindow) }
-        .pointerStyle(.link)
-        .contextMenu {
-            Button("Open in New Tab") { IssueTabs.open(issue.key, with: openWindow) }
-            Button("Open in New Window") { openWindow(id: "issue", value: issue.key) }
-            if let url = jiraURL(issue.key) { Button("Open in Jira") { openURL(url) } }
-            Button(stars.isStarred(issue.key) ? "Unstar" : "Star") { stars.toggle(issue) }
-            Button("Copy Key") { copy(issue.key) }
-            if let url = jiraURL(issue.key) { Button("Copy Link") { copy(url.absoluteString) } }
-        }
-    }
-
-    private func jiraURL(_ key: String) -> URL? {
-        settings.siteURL?.appending(path: "browse/\(key)")
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 
     // MARK: Loading
@@ -186,10 +150,12 @@ struct BacklogView: View {
             loaded.append(Bucket(id: "backlog", title: "Backlog", issues: backlog))
             groups = loaded
             error = nil
-            // Drop picks for people with nothing in the backlog, so it can't get stuck filtered
+            // Drop picks for people and epics with nothing in the backlog, so it can't get stuck filtered
             // with no checkbox left to untick.
             let present = Set(loaded.flatMap(\.issues).map { $0.fields.assignee?.accountId ?? BoardStore.unassigned })
             if !present.isEmpty { people.formIntersection(present) }
+            let presentEpics = Set(loaded.flatMap(\.issues).map(EpicIndex(loaded.flatMap(\.issues)).filterId))
+            if !presentEpics.isEmpty { epics.formIntersection(presentEpics) }
         } catch let e as JiraError where e.status == 400 && groups.isEmpty {
             error = "This board has no backlog. (\(e.message))"
         } catch {

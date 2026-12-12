@@ -9,7 +9,7 @@ final class BoardStore {
     static let unassigned = "none"
 
     var boardName = ""
-    /// Names of every configured board, for the toolbar switcher.
+    /// Names of every configured board, for the sidebar.
     var boardNames: [Int: String] = [:]
     var me: JiraUser?
     var columns: [BoardColumn] = []
@@ -18,7 +18,13 @@ final class BoardStore {
     /// nil: the board has no sprints (Kanban). Empty: a Scrum board with no active sprint.
     var sprints: [Sprint]? = []
     var sprintId: Int?
-    var issues: [Issue] = [] { didSet { pruneStalePeople() } }
+    var issues: [Issue] = [] {
+        didSet {
+            epicIndex = EpicIndex(issues)
+            pruneStaleFilters()
+        }
+    }
+    private(set) var epicIndex = EpicIndex()
 
     var query = ""
     var onlyMine = UserDefaults.standard.bool(forKey: "filter.mine") {
@@ -27,6 +33,11 @@ final class BoardStore {
     /// Picked assignees (account ids, or `unassigned`). Empty means everyone.
     var people = Set(UserDefaults.standard.stringArray(forKey: "filter.people") ?? []) {
         didSet { UserDefaults.standard.set(Array(people), forKey: "filter.people") }
+    }
+
+    /// Picked epics (keys, or `EpicRef.none`). Empty means every epic.
+    var epics = Set(UserDefaults.standard.stringArray(forKey: "filter.epics") ?? []) {
+        didSet { UserDefaults.standard.set(Array(epics), forKey: "filter.epics") }
     }
 
     /// The issue shown in the inspector.
@@ -200,21 +211,23 @@ final class BoardStore {
 
     // MARK: Filtering
 
-    var hasFilters: Bool { !query.isEmpty || onlyMine || !people.isEmpty }
+    var hasFilters: Bool { !query.isEmpty || onlyMine || !people.isEmpty || !epics.isEmpty }
 
     func clearFilters() {
         query = ""
         onlyMine = false
         people = []
+        epics = []
     }
 
     func isVisible(_ issue: Issue) -> Bool {
         let f = issue.fields
         if onlyMine && f.assignee?.accountId != me?.accountId { return false }
         if !people.isEmpty && !people.contains(f.assignee?.accountId ?? Self.unassigned) { return false }
+        if !epics.isEmpty && !epics.contains(epicIndex.filterId(issue)) { return false }
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
         if !terms.isEmpty {
-            let hay = "\(issue.key) \(f.summary) \(f.labels.joined(separator: " ")) \(f.parent?.fields?.summary ?? "")".lowercased()
+            let hay = "\(issue.key) \(f.summary) \(f.labels.joined(separator: " ")) \(epicIndex.searchText(issue))".lowercased()
             if !terms.allSatisfy({ hay.contains($0) }) { return false }
         }
         return true
@@ -281,10 +294,56 @@ final class BoardStore {
         }
     }
 
-    /// Drop picks for people with nothing on the board, so the board can't get stuck empty
-    /// with no avatar left to un-toggle.
-    private func pruneStalePeople() {
-        guard !people.isEmpty, !issues.isEmpty else { return }
+    // MARK: Epics
+
+    struct EpicOption: Identifiable {
+        /// The epic's key, or `EpicRef.none`.
+        var id: String
+        var epic: EpicRef?
+        var count: Int
+        var name: String { epic?.summary ?? "No epic" }
+    }
+
+    /// Every epic with issues on the board: A–Z, "No epic" last.
+    var boardEpics: [EpicOption] { Self.epics(in: issues, index: epicIndex) }
+
+    static func epics(in issues: [Issue], index: EpicIndex) -> [EpicOption] {
+        var byId: [String: EpicOption] = [:]
+        for issue in issues {
+            let id = index.filterId(issue)
+            byId[id, default: EpicOption(id: id, epic: index.epic(of: issue), count: 0)].count += 1
+        }
+        return byId.values.sorted { a, b in
+            if (a.epic == nil) != (b.epic == nil) { return b.epic == nil }
+            let order = a.name.localizedStandardCompare(b.name)
+            return order == .orderedSame ? a.id < b.id : order == .orderedAscending
+        }
+    }
+
+    var epicsLabel: String { Self.label(for: epics, among: boardEpics) }
+
+    static func label(for selection: Set<String>, among epics: [EpicOption]) -> String {
+        let picked = epics.filter { selection.contains($0.id) }
+        switch picked.count {
+        case 0: return "All epics"
+        case 1:
+            guard let epic = picked[0].epic else { return picked[0].name }
+            // Toolbar buttons grow to fit their label, so cap long titles.
+            let title = epic.summary.count > 32 ? epic.summary.prefix(31) + "…" : epic.summary
+            return "\(epic.key) \(title)"
+        default: return "\(picked.count) epics"
+        }
+    }
+
+    /// Drop picks for people and epics with nothing on the board, so the board can't get stuck
+    /// empty with nothing left to un-toggle.
+    private func pruneStaleFilters() {
+        guard !issues.isEmpty else { return }
+        if !epics.isEmpty {
+            let kept = epics.intersection(issues.map(epicIndex.filterId))
+            if kept != epics { epics = kept }
+        }
+        guard !people.isEmpty else { return }
         let present = Set(issues.map { $0.fields.assignee?.accountId ?? Self.unassigned })
         let kept = people.intersection(present)
         if kept != people { people = kept }

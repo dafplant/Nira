@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every board the account can see, with checkboxes. Ticked boards show in the board switcher.
+/// Every board the account can see, with checkboxes. Ticked boards show in the sidebar.
 struct BoardPicker: View {
     @Environment(AppSettings.self) private var settings
     @Environment(BoardStore.self) private var store
@@ -86,7 +86,7 @@ struct BoardPicker: View {
         defer { isLoading = false }
         do {
             let all = try await client.pageAll("rest/agile/1.0/board", as: Board.self)
-            for b in all { store.boardNames[b.id] = b.name } // names for the switcher and Settings
+            for b in all { store.boardNames[b.id] = b.name } // names for the sidebar and Settings
             let picked = settings.boardIds
             boards = all.sorted { a, b in
                 let ia = picked.firstIndex(of: a.id), ib = picked.firstIndex(of: b.id)

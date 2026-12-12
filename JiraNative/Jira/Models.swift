@@ -58,6 +58,8 @@ nonisolated struct Page<Item: Codable & Sendable>: Codable, Sendable {
     var maxResults: Int?
     var total: Int?
     var isLast: Bool?
+    /// JQL search pages by token instead of `startAt`.
+    var nextPageToken: String?
     var values: [Item]?
     var issues: [Item]?
 
@@ -67,6 +69,15 @@ nonisolated struct Page<Item: Codable & Sendable>: Codable, Sendable {
 nonisolated struct BoardColumn: Codable, Hashable, Sendable {
     var name: String
     var statusIds: Set<String>
+}
+
+nonisolated struct IssueType: Codable, Hashable, Sendable {
+    var id: String?
+    var name: String
+    /// 1 for epics, 0 for stories and tasks, -1 for subtasks. Sites can add levels above epics.
+    var hierarchyLevel: Int?
+
+    var isEpic: Bool { hierarchyLevel.map { $0 == 1 } ?? (name.lowercased() == "epic") }
 }
 
 nonisolated struct Issue: Codable, Identifiable, Hashable, Sendable {
@@ -87,7 +98,10 @@ nonisolated struct IssueFields: Codable, Hashable, Sendable {
         var name: String
     }
     nonisolated struct Parent: Codable, Hashable, Sendable {
-        nonisolated struct Fields: Codable, Hashable, Sendable { var summary: String? }
+        nonisolated struct Fields: Codable, Hashable, Sendable {
+            var summary: String?
+            var issuetype: IssueType?
+        }
         var key: String
         var fields: Fields?
     }
@@ -95,7 +109,7 @@ nonisolated struct IssueFields: Codable, Hashable, Sendable {
     var summary: String
     var status: Status
     var assignee: JiraUser?
-    var issuetype: Named?
+    var issuetype: IssueType?
     var priority: Named?
     var parent: Parent?
     var labels: [String]
@@ -115,7 +129,7 @@ nonisolated struct IssueFields: Codable, Hashable, Sendable {
         summary = try c.decodeIfPresent(String.self, forKey: Key(stringValue: "summary")) ?? ""
         status = try c.decode(Status.self, forKey: Key(stringValue: "status"))
         assignee = try c.decodeIfPresent(JiraUser.self, forKey: Key(stringValue: "assignee"))
-        issuetype = try c.decodeIfPresent(Named.self, forKey: Key(stringValue: "issuetype"))
+        issuetype = try c.decodeIfPresent(IssueType.self, forKey: Key(stringValue: "issuetype"))
         priority = try c.decodeIfPresent(Named.self, forKey: Key(stringValue: "priority"))
         parent = try c.decodeIfPresent(Parent.self, forKey: Key(stringValue: "parent"))
         labels = try c.decodeIfPresent([String].self, forKey: Key(stringValue: "labels")) ?? []
