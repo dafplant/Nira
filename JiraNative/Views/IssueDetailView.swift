@@ -505,15 +505,24 @@ struct ExpandableField<Content: View>: View {
 struct LinkedIssueRow: View {
     let issue: IssueLink.Linked
     let onOpen: (String) -> Void
+    @State private var hovering = false
 
     var body: some View {
         let summary = issue.fields?.summary ?? ""
         HStack(spacing: 6) {
-            Button(issue.key) { onOpen(issue.key) }
-                .buttonStyle(.link)
-                .pointerStyle(.link)
-                .fixedSize()
-            Text(summary).lineLimit(1).truncationMode(.tail).help(summary)
+            Button { onOpen(issue.key) } label: {
+                HStack(spacing: 6) {
+                    Text(issue.key).fontWeight(.medium).fixedSize()
+                    Text(summary).lineLimit(1).truncationMode(.tail)
+                }
+                .underline(hovering)
+                .foregroundStyle(Theme.accent)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help(summary.isEmpty ? "Open \(issue.key)" : "Open \(issue.key): \(summary)")
+            .pointerStyle(.link)
             if let status = issue.fields?.status { StatusBadge(status: status).fixedSize() }
         }
     }

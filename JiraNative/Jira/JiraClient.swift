@@ -16,11 +16,11 @@ nonisolated struct JiraClient: Sendable {
         "Basic " + Data("\(email):\(token)".utf8).base64EncodedString()
     }
 
-    func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
+    func get<T: Decodable & Sendable>(_ path: String, as: T.Type = T.self) async throws -> T {
         try await send(path, method: "GET", body: nil)
     }
 
-    func post<T: Decodable>(_ path: String, json: JSONValue, as: T.Type = T.self) async throws -> T {
+    func post<T: Decodable & Sendable>(_ path: String, json: JSONValue, as: T.Type = T.self) async throws -> T {
         try await send(path, method: "POST", body: JSONEncoder().encode(json))
     }
 
@@ -95,7 +95,9 @@ nonisolated struct JiraClient: Sendable {
         return String(match.1)
     }
 
-    private func send<T: Decodable>(_ path: String, method: String, body: Data?) async throws -> T {
+    /// `@concurrent` so large responses decode off the main actor: with approachable concurrency,
+    /// nonisolated async functions otherwise run on their caller's actor.
+    @concurrent private func send<T: Decodable & Sendable>(_ path: String, method: String, body: Data?) async throws -> T {
         let data = try await perform(request(path, method: method, body: body), delegate: nil)
         return try JSONDecoder().decode(T.self, from: data.isEmpty ? Data("null".utf8) : data)
     }

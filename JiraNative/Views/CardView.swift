@@ -111,9 +111,12 @@ struct CardView: View {
                 .padding(8)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 6))
         }
-        .onHover { inside in
-            hovering = inside
-            if inside { details.prefetch(issue.key, estField: board.estField) }
+        .onHover { hovering = $0 }
+        // Prefetch once the pointer rests here, not for every card it passes over.
+        .task(id: hovering) {
+            guard hovering, (try? await Task.sleep(for: .milliseconds(150))) != nil,
+                  board.selectedKey != issue.key else { return }
+            details.prefetch(issue.key, estField: board.estField)
         }
         .accessibilityAddTraits(.isButton)
         .pointerStyle(.link)

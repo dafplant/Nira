@@ -129,6 +129,7 @@ struct BacklogView: View {
         let fields = ["summary", "status", "assignee", "issuetype", "priority", "parent", "labels", board.estField]
             .compactMap { $0 }.joined(separator: ",")
         do {
+            async let backlog = client.pageAll("rest/agile/1.0/board/\(boardId)/backlog?fields=\(fields)", as: Issue.self)
             let future: [Sprint]
             do {
                 future = try await client.pageAll("rest/agile/1.0/board/\(boardId)/sprint?state=future", as: Sprint.self)
@@ -147,8 +148,7 @@ struct BacklogView: View {
                 for try await item in group { out.append(item) }
                 return out.sorted { $0.0 < $1.0 }.map(\.1)
             }
-            let backlog = try await client.pageAll("rest/agile/1.0/board/\(boardId)/backlog?fields=\(fields)", as: Issue.self)
-            loaded.append(Bucket(id: "backlog", title: "Backlog", issues: backlog))
+            loaded.append(Bucket(id: "backlog", title: "Backlog", issues: try await backlog))
             groups = loaded
             error = nil
             // Drop picks for people and epics with nothing in the backlog, so it can't get stuck filtered

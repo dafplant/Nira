@@ -73,27 +73,34 @@ final class BoardStore {
             async let board: Board = client.get("rest/agile/1.0/board/\(boardId)")
             async let conf: BoardConfiguration = client.get("rest/agile/1.0/board/\(boardId)/configuration")
             async let myself: JiraUser = client.get("rest/api/3/myself")
+            async let active = Self.activeSprints(client, boardId: boardId)
             let (b, c, m) = try await (board, conf, myself)
             boardName = b.name
             boardNames[boardId] = b.name
-            await loadBoardNames(client)
+            async let names: Void = loadBoardNames(client) // alongside the issues, not before them
             me = m
             estField = c.estimation?.field?.fieldId
             estLabel = c.estimation?.field?.displayName ?? "Estimate"
             columns = c.columnConfig.columns.map { BoardColumn(name: $0.name, statusIds: Set($0.statuses.map(\.id))) }
 
-            do {
-                sprints = try await client.pageAll("rest/agile/1.0/board/\(boardId)/sprint?state=active", as: Sprint.self)
-            } catch let e as JiraError where e.status == 400 {
-                sprints = nil // board doesn't support sprints (Kanban)
-            }
+            sprints = try await active
             // Keep the sprint picked last time (from cache) if it's still active.
             if !(sprints ?? []).contains(where: { $0.id == sprintId }) { sprintId = sprints?.first?.id }
             try await fetchIssues()
             error = nil
+            await names
         } catch {
             // With a cached board on screen this shows as a banner, not a blank page.
             self.error = columns.isEmpty ? error.localizedDescription : "Couldn't refresh board: \(error.localizedDescription)"
+        }
+    }
+
+    /// The board's active sprints. nil: the board doesn't support sprints (Kanban).
+    private nonisolated static func activeSprints(_ client: JiraClient, boardId: Int) async throws -> [Sprint]? {
+        do {
+            return try await client.pageAll("rest/agile/1.0/board/\(boardId)/sprint?state=active", as: Sprint.self)
+        } catch let e as JiraError where e.status == 400 {
+            return nil
         }
     }
 
