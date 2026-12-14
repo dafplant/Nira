@@ -78,12 +78,12 @@ BOARD_ID=12, 34   # one ID or several, separated by commas
 
 ### Settings reference
 
-| Setting           | Notes                                                                                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Jira site         | Must be https.                                                                                                                                                                        |
-| Email / API token | Used for Basic auth. To change the token, paste a new one and save it.                                                                                                                |
+| Setting           | Notes                                                                                                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Jira site         | Must be https.                                                                                                                                      |
+| Email / API token | Used for Basic auth. To change the token, paste a new one and save it.                                                                              |
 | Boards            | Any number. They're listed in the sidebar. The board, sprints and backlog all follow the one picked there, and the last board picked is remembered. |
-| Text size         | Also View › Bigger Text (⌘=), Smaller Text (⌘−), Actual Size Text (⌘0).                                                                                                               |
+| Text size         | Also View › Bigger Text (⌘=), Smaller Text (⌘−), Actual Size Text (⌘0).                                                                             |
 
 Changing the site, email, token or boards reloads the board once you stop typing.
 
@@ -125,17 +125,6 @@ Nira covers day-to-day board work. For anything else, use the Jira site. Right-c
 - `Support/` Keychain and Jira duration helpers
 
 The project uses Xcode's synchronized folders, so new `.swift` files under `JiraNative/` are picked up automatically.
-
-## Roadmap
-
-1. ~~Settings, client, read-only board~~
-2. ~~People filter, stars, offline cache~~
-3. ~~Issue detail (ADF renderer)~~
-4. ~~Transitions (drag + sheet), assignment, work log~~
-5. ~~Comments: create/edit/reply, mentions, images~~
-6. ~~Menu bar extra, notifications~~
-
-Don't test mutations (steps 4–5) against real issues.
 
 ## Development
 
