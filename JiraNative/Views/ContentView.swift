@@ -16,12 +16,18 @@ struct ContentView: View {
             if settings.isComplete {
                 NavigationSplitView(columnVisibility: Binding(get: { columns }, set: userSetColumns)) {
                     SidebarView()
+                        .uiScaled()
                         .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
                 } detail: {
                     BoardView()
+                        .uiScaled()
                         .navigationTitle(title)
                         .navigationSubtitle(subtitle)
                 }
+                // The sidebar button takes its size from here: fixed at how it looks at 120%.
+                // Both columns re-apply the app's text size above.
+                .font(.system(size: (13 * 1.2).rounded()))
+                .controlSize(.large)
                 .onGeometryChange(for: Bool.self) { $0.size.width < Self.narrowWidth } action: { narrow in
                     withAnimation { columns = wantsSidebar && !narrow ? .all : .detailOnly }
                 }

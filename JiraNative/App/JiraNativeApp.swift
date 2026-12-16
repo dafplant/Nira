@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 @main
 struct JiraNativeApp: App {
@@ -34,7 +35,13 @@ struct JiraNativeApp: App {
                 .tint(Theme.accent)
         }
         .commands {
-            SidebarCommands()
+            // Replaces SidebarCommands so the shortcut is ⌘S rather than ⌃⌘S.
+            CommandGroup(before: .toolbar) {
+                Button("Toggle Sidebar") {
+                    NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+                }
+                .keyboardShortcut("s")
+            }
             TextSizeCommands()
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await board.refreshIssues() } }
@@ -44,6 +51,7 @@ struct JiraNativeApp: App {
                 OpenStarredButton()
                 OpenBacklogButton()
                 OpenEpicsButton()
+                OpenFiltersButton()
             }
         }
 
@@ -73,6 +81,19 @@ struct JiraNativeApp: App {
         // Epics in the board's projects, as a tab of the board window.
         Window("Epics", id: "epics") {
             EpicsView()
+                .uiScaled()
+                .tint(Theme.accent)
+                .environment(settings)
+                .environment(board)
+                .environment(stars)
+                .environment(details)
+                .background(TabJoiner())
+        }
+        .defaultSize(width: 900, height: 700)
+
+        // Issues from a saved Jira filter or JQL, as a tab of the board window.
+        Window("Filters", id: "filters") {
+            FiltersView()
                 .uiScaled()
                 .tint(Theme.accent)
                 .environment(settings)
@@ -145,5 +166,14 @@ private struct OpenEpicsButton: View {
     var body: some View {
         Button("Epics") { IssueTabs.openEpics(with: openWindow) }
             .keyboardShortcut("e", modifiers: [.command, .shift])
+    }
+}
+
+private struct OpenFiltersButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Filters") { IssueTabs.openFilters(with: openWindow) }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
     }
 }

@@ -25,7 +25,13 @@ enum IssueTabs {
         openWindow(id: "epics")
     }
 
-    /// Called by a newly shown issue, backlog or epics window. Only a request from the last second counts:
+    /// Opens the saved-filter issue list as a tab of the current window.
+    static func openFilters(with openWindow: OpenWindowAction) {
+        if let host = NSApp.keyWindow { pending = (host, .now) }
+        openWindow(id: "filters")
+    }
+
+    /// Called by a newly shown issue, backlog, epics or filters window. Only a request from the last second counts:
     /// `openWindow` brings an already open window forward instead of making a new one.
     fileprivate static func join(_ window: NSWindow) {
         defer { pending = nil }

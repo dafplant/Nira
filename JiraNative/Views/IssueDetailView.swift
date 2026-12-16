@@ -201,7 +201,6 @@ struct IssueDetailView: View {
         let richShown = rich.filter { !(f.extra[$0.id]?.content.isEmpty ?? true) }
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                header(d)
                 Text(f.summary)
                     .font(.ui(.title2).weight(.semibold))
                     .textSelection(.enabled)
@@ -233,10 +232,21 @@ struct IssueDetailView: View {
                     }
                 }
             }
-            .padding(20)
+            .padding([.horizontal, .bottom], 20)
+            .padding(.top, 8)
             // A readable column, centred when the window is wider (issue tabs).
             .frame(maxWidth: 900, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+        // Header stays pinned above the scrolling content.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            header(d)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 10)
+                .frame(maxWidth: 900, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .background(Theme.card)
         }
     }
 

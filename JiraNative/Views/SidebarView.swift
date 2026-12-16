@@ -42,6 +42,10 @@ struct SidebarView: View {
                     Label("Epics", systemImage: "bolt").sidebarRow()
                 }
                 .help("Epics (⇧⌘E)")
+                Button { IssueTabs.openFilters(with: openWindow) } label: {
+                    Label("Saved Filters", systemImage: "line.3.horizontal.decrease.circle").sidebarRow()
+                }
+                .help("Issues from a saved Jira filter or JQL (⇧⌘F)")
                 Button { openWindow(id: "starred") } label: {
                     Label("Starred", systemImage: "star").sidebarRow()
                 }
