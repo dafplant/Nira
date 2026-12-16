@@ -106,6 +106,22 @@ extension BoardStore {
         return users.filter { $0.accountType == nil || $0.accountType == "atlassian" }
     }
 
+    // MARK: Components
+
+    /// Components defined in the issue's project, by name.
+    func projectComponents(_ key: String) async throws -> [String] {
+        let project = key.split(separator: "-").dropLast().joined(separator: "-")
+        let path = "rest/api/3/project/\(project.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? project)/components"
+        let list: [IssueFields.Named] = try await writer().get(path)
+        return list.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// Replaces the issue's components.
+    func setComponents(_ key: String, _ names: [String]) async throws {
+        let list = JSONValue.array(names.map { ["name": .string($0)] })
+        try await writer().send(Self.issuePath(key), method: "PUT", json: ["fields": ["components": list]])
+    }
+
     // MARK: Time tracking
 
     /// Logs work. `remaining` nil reduces the estimate automatically.

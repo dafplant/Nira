@@ -28,6 +28,7 @@ struct IssueDetailView: View {
     @State private var transitions: [Transition] = []
     @State private var working = false
     @State private var showAssign = false
+    @State private var showComponents = false
     @State private var showLogWork = false
     @State private var showRemaining = false
     @State private var actionError: String?
@@ -162,6 +163,17 @@ struct IssueDetailView: View {
         await run {
             try await board.assign(key, to: user)
             await applied { $0.assignee = user }
+        }
+    }
+
+    private func setComponents(_ names: [String]) async {
+        await run {
+            try await board.setComponents(key, names)
+            if case .loaded(var d, let rich) = phase {
+                d.components = names
+                phase = .loaded(d, rich)
+            }
+            details.invalidate(key)
         }
     }
 
@@ -377,7 +389,22 @@ struct IssueDetailView: View {
                 }
             }
             field("Components") {
-                Text(d.components.isEmpty ? "—" : d.components.joined(separator: ", "))
+                Button { showComponents = true } label: {
+                    HStack(spacing: 4) {
+                        Text(d.components.isEmpty ? "None" : d.components.joined(separator: ", "))
+                            .foregroundStyle(d.components.isEmpty ? Theme.muted : .primary)
+                        Image(systemName: "chevron.down").font(.ui(.caption2)).foregroundStyle(Theme.muted)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Change components")
+                .pointerStyle(.link)
+                .popover(isPresented: $showComponents, arrowEdge: .bottom) {
+                    ComponentPicker(key: key, current: d.components) { names in
+                        Task { await setComponents(names) }
+                    }
+                }
             }
             if details.sprintFieldId != nil {
                 let sprints = d.sprints(field: details.sprintFieldId)

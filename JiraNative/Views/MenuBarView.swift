@@ -103,12 +103,16 @@ struct MenuBarView: View {
             if by[s] == nil { order.append(s) }
             by[s, default: []].append(issue)
         }
-        // In progress first, then to do, keeping first-seen order within each.
+        // Fixed workflow order; any other status follows, in progress before to do,
+        // keeping first-seen order within each.
+        let fixed = ["estimation", "for development", "in progress", "in review",
+                     "development done", "for release", "closed"]
         let rank: (String) -> Int = { s in
+            if let i = fixed.firstIndex(of: s.lowercased()) { return i }
             switch by[s]?.first?.fields.status.statusCategory?.key {
-            case "indeterminate": 0
-            case "new": 1
-            default: 2
+            case "indeterminate": return fixed.count
+            case "new": return fixed.count + 1
+            default: return fixed.count + 2
             }
         }
         return order.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
