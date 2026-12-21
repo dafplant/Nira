@@ -8,8 +8,7 @@ struct RefreshButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label("Refresh", systemImage: "arrow.clockwise")
-                .imageScale(.large)
+            SidebarIcon(glyph: .reload, size: 16)
                 .opacity(isLoading ? 0 : 1)
                 .overlay {
                     if isLoading { ProgressView().controlSize(.small) }

@@ -17,6 +17,8 @@ enum Theme {
     static let onAvatar = Color(light: 0xFFFFFF, dark: 0x0F1722)
     static let star = Color(light: 0xE2B203, dark: 0xE2B203)
     static let danger = Color(light: 0xC9372C, dark: 0xC9372C)
+    static let sidebarIcon = Color(light: 0x3B8EF5, dark: 0x4A9DFF)
+    static let sidebarIconEdge = Color(light: 0x2A78DB, dark: 0x2F82E6)
 
     /// Column accents, by position (the web app's `--stage-1` … `--stage-5`). Past five they repeat.
     private static let stages = [

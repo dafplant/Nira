@@ -18,13 +18,29 @@ struct ContentView: View {
                     SidebarView()
                         .uiScaled()
                         .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
+                        .toolbar(removing: .sidebarToggle)
+                        .toolbar {
+                            if columns != .detailOnly {
+                                // Pushes the button to the sidebar's trailing edge.
+                                if #available(macOS 26, *) {
+                                    ToolbarSpacer(.flexible)
+                                } else {
+                                    ToolbarItem { Spacer() }
+                                }
+                                ToolbarItem { sidebarButton }
+                            }
+                        }
                 } detail: {
                     BoardView()
                         .uiScaled()
                         .navigationTitle(title)
                         .navigationSubtitle(subtitle)
+                        // The sidebar's own toolbar hides with it, so the button moves here.
+                        .toolbar {
+                            if columns == .detailOnly { ToolbarItem(placement: .navigation) { sidebarButton } }
+                        }
                 }
-                // The sidebar button takes its size from here: fixed at how it looks at 120%.
+                // The toolbar buttons take their size from here: fixed at how they look at 120%.
                 // Both columns re-apply the app's text size above.
                 .font(.system(size: (13 * 1.2).rounded()))
                 .controlSize(.large)
@@ -67,6 +83,20 @@ struct ContentView: View {
          board.people.isEmpty ? nil : board.peopleLabel,
          board.epics.isEmpty ? nil : board.epicsLabel]
             .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Replaces the system's sidebar button, whose icon can't be changed.
+    private var sidebarButton: some View {
+        Button {
+            withAnimation { userSetColumns(columns == .detailOnly ? .all : .detailOnly) }
+        } label: {
+            SidebarIcon(glyph: .sidebar, size: 16)
+                .frame(width: 28)
+                .contentShape(.rect)
+        }
+        .help("Toggle Sidebar (⌘S)")
+        .pointerStyle(.link)
+        .accessibilityLabel("Toggle Sidebar")
     }
 
     /// The sidebar button, View menu or a divider drag changed the sidebar.
