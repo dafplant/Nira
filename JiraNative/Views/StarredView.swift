@@ -49,11 +49,9 @@ struct StarredView: View {
         let f = issue?.fields
         let type = f?.issuetype?.name ?? star.type
         return HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(issueTypeColors[type.lowercased()] ?? .gray)
-                .frame(width: UIScale.pt(12), height: UIScale.pt(12))
-                .help(type)
-            Text(star.key).font(.ui(.callout).monospaced()).foregroundStyle(Theme.muted)
+            IssueTypeIcon(name: type)
+            PriorityIcon(priority: f?.priority)
+            IssueKeyText(key: star.key, length: stars.stars.map(\.key.count).max() ?? 0)
             Text(f?.summary ?? star.summary)
                 .lineLimit(1)
                 .strikethrough(f?.isDone == true, color: .secondary)
@@ -65,10 +63,7 @@ struct StarredView: View {
                 if let parent = i.fields.parentLabel {
                     Text(parent).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text(i.fields.status.name)
-                    .font(.ui(.caption))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 3))
+                StatusBadge(status: i.fields.status).fixedSize()
                 AvatarView(user: i.fields.assignee, size: 20)
             case nil:
                 ProgressView().controlSize(.small)

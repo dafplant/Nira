@@ -125,7 +125,6 @@ struct JiraNativeApp: App {
 
         Settings {
             SettingsView()
-                .uiScaled()
                 .environment(settings)
                 .environment(board)
         }

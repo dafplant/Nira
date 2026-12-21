@@ -10,6 +10,8 @@ struct IssueListRow: View {
     let issue: Issue
     /// Shows a star to click on every row, instead of only marking starred ones.
     var starButton = false
+    /// Characters in the list's longest key, to line the titles up.
+    var keyLength = 0
 
     var body: some View {
         let f = issue.fields
@@ -24,11 +26,9 @@ struct IssueListRow: View {
                 .help(starred ? "Unstar" : "Star")
                 .accessibilityLabel("\(starred ? "Unstar" : "Star") \(issue.key)")
             }
-            RoundedRectangle(cornerRadius: 3)
-                .fill(issueTypeColors[type.lowercased()] ?? .gray)
-                .frame(width: UIScale.pt(12), height: UIScale.pt(12))
-                .help(type)
-            Text(issue.key).font(.ui(.callout).monospaced()).foregroundStyle(Theme.muted)
+            IssueTypeIcon(name: type)
+            PriorityIcon(priority: f.priority)
+            IssueKeyText(key: issue.key, length: keyLength)
             Text(f.summary).lineLimit(1)
             if starred && !starButton {
                 Image(systemName: "star.fill").font(.ui(.caption2)).foregroundStyle(Theme.star).help("Starred")
@@ -45,10 +45,7 @@ struct IssueListRow: View {
                     .background(Theme.panel, in: Capsule())
                     .help(board.estLabel)
             }
-            Text(f.status.name)
-                .font(.ui(.caption))
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 3))
+            StatusBadge(status: f.status).fixedSize()
             AvatarView(user: f.assignee, size: 20)
         }
         .padding(.vertical, 2)

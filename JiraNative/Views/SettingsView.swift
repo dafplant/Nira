@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(BoardStore.self) private var board
+    @AppStorage("board.condenseEmpty") private var condenseEmpty = false
     @State private var choosingBoards = false
     @State private var token = ""
     @State private var importing = false
@@ -25,7 +26,7 @@ struct SettingsView: View {
                 }
             } footer: {
                 Link("Create an API token", destination: URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens")!).pointerStyle(.link)
-                    .font(.ui(.caption))
+                    .font(.caption)
             }
             Section {
                 @Bindable var scale = UIScale.shared
@@ -34,10 +35,11 @@ struct SettingsView: View {
                         Text(step == 1 ? "Default (100%)" : "\(Int((step * 100).rounded()))%").tag(step)
                     }
                 }
+                Toggle("Condense empty columns", isOn: $condenseEmpty)
             } header: {
                 Text("Appearance")
             } footer: {
-                Text("Also View › Bigger Text (⌘=) and Smaller Text (⌘−).").font(.ui(.caption)).foregroundStyle(.secondary)
+                Text("For text size, also View › Bigger Text (⌘=) and Smaller Text (⌘−).").font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Toggle("New comments", isOn: $settings.notifyComments)
@@ -46,7 +48,7 @@ struct SettingsView: View {
                 Text("Notifications")
             } footer: {
                 Text("For issues you're assigned, reported or starred. You're always told when you're assigned or mentioned.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 if settings.isComplete {
@@ -60,12 +62,16 @@ struct SettingsView: View {
             HStack {
                 Button("Import .env…") { importing = true }.pointerStyle(.link)
                 Spacer()
-                if let message { Text(message).font(.ui(.caption)).foregroundStyle(.secondary) }
+                if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
                 Button("Save Token", action: saveToken).disabled(token.isEmpty)
                     .keyboardShortcut(.defaultAction).pointerStyle(.link)
             }
         }
         .formStyle(.grouped)
+        // Fixed size: settings don't follow the app's text size.
+        .toggleStyle(SmallSwitch())
+        .font(.body)
+        .controlSize(.small)
         .frame(width: 460)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .text]) { result in
             do {
@@ -76,7 +82,7 @@ struct SettingsView: View {
             }
         }
         .fileDialogBrowserOptions(.includeHiddenFiles)
-        .sheet(isPresented: $choosingBoards) { BoardPicker() }
+        .sheet(isPresented: $choosingBoards) { BoardPicker().uiScaled() }
     }
 
     private var boardSummary: String {
@@ -90,5 +96,12 @@ struct SettingsView: View {
         settings.saveToken(token)
         token = ""
         message = "Token saved"
+    }
+}
+
+/// A mini switch, as in System Settings.
+private struct SmallSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).controlSize(.mini)
     }
 }

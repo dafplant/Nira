@@ -108,11 +108,12 @@ struct FiltersView: View {
                 ContentUnavailableView("No issues match.", systemImage: "line.3.horizontal.decrease.circle")
             }
         } else {
+            let keyLength = issues.longestKey
             List {
                 if let error {
                     Text(error).font(.ui(.caption)).foregroundStyle(.red)
                 }
-                ForEach(issues) { IssueListRow(issue: $0, starButton: true) }
+                ForEach(issues) { IssueListRow(issue: $0, starButton: true, keyLength: keyLength) }
             }
         }
     }

@@ -308,11 +308,7 @@ struct IssueDetailView: View {
                     .accessibilityLabel("Back to \(previous)")
                     .pointerStyle(.link)
             }
-            RoundedRectangle(cornerRadius: 3)
-                .fill(issueTypeColors[type.lowercased()] ?? .gray)
-                .frame(width: UIScale.pt(14), height: UIScale.pt(14))
-                .help(type)
-                .accessibilityLabel(type)
+            IssueTypeIcon(name: type)
             if let parent = f.parent {
                 Button("\(parent.key) /") { follow(parent.key) }
                     .buttonStyle(.link)

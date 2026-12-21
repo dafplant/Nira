@@ -79,11 +79,12 @@ struct EpicsView: View {
                 Button("Clear Filters") { query = ""; people = [] }.pointerStyle(.link)
             }
         } else {
+            let keyLength = epics.longestKey
             List {
                 if let error {
                     Text(error).font(.ui(.caption)).foregroundStyle(.red)
                 }
-                ForEach(shown) { IssueListRow(issue: $0, starButton: true) }
+                ForEach(shown) { IssueListRow(issue: $0, starButton: true, keyLength: keyLength) }
             }
         }
     }

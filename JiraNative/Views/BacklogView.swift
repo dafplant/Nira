@@ -85,6 +85,7 @@ struct BacklogView: View {
                 ContentUnavailableView("The backlog is empty.", systemImage: "tray")
             }
         } else {
+            let keyLength = groups.flatMap(\.issues).longestKey
             List {
                 if let error {
                     Text(error).font(.ui(.caption)).foregroundStyle(.red)
@@ -92,7 +93,7 @@ struct BacklogView: View {
                 ForEach(groups) { group in
                     let shown = group.issues.filter(matches)
                     Section(isExpanded: expanded(group.id)) {
-                        ForEach(shown) { IssueListRow(issue: $0) }
+                        ForEach(shown) { IssueListRow(issue: $0, keyLength: keyLength) }
                     } header: {
                         Text("\(group.title) (\(shown.count == group.issues.count ? "\(shown.count)" : "\(shown.count) of \(group.issues.count)"))")
                     }

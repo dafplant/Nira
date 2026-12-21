@@ -4,6 +4,7 @@ struct BoardView: View {
     @Environment(BoardStore.self) private var board
     @Environment(DetailStore.self) private var details
     @State private var prompter = TransitionPrompter()
+    @AppStorage("board.condenseEmpty") private var condenseEmpty = false
 
     var body: some View {
         @Bindable var board = board
@@ -55,10 +56,13 @@ struct BoardView: View {
 
     private var columnsView: some View {
         let groups = board.issuesByColumn
+        // Optional: empty columns shrink to make room, unless there's nothing to make room for.
+        let condense = condenseEmpty && !groups.allSatisfy(\.isEmpty)
         return ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 10) {
                 ForEach(Array(board.columns.enumerated()), id: \.offset) { i, column in
-                    ColumnView(name: column.name, issues: groups[i], stage: Theme.stage(i)) { key in
+                    ColumnView(name: column.name, issues: groups[i], stage: Theme.stage(i),
+                               isCollapsed: condense && groups[i].isEmpty) { key in
                         Task {
                             await board.move(key, toColumn: i, prompt: prompter.ask)
                             details.invalidate(key)
@@ -68,6 +72,7 @@ struct BoardView: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxHeight: .infinity, alignment: .top)
+            .animation(.snappy(duration: 0.2), value: groups.map { condense && $0.isEmpty })
         }
         .background(Theme.background)
         .overlay {
@@ -92,33 +97,41 @@ struct ColumnView: View {
     let issues: [Issue]
     /// The column's accent: top edge and heading.
     let stage: Color
+    /// Shown as a slim strip with its heading on its side. Still takes drops.
+    let isCollapsed: Bool
     /// A card (by key) was dropped here.
     let onDrop: (String) -> Void
     @State private var isTargeted = false
+    private static let collapsedWidth: CGFloat = 40
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Text(name.uppercased())
-                    .font(.system(size: UIScale.pt(12), weight: .bold))
-                    .tracking(0.5)
-                    .lineLimit(1)
-                Text("\(issues.count)")
-                    .font(.system(size: UIScale.pt(12)).monospacedDigit())
-                Spacer()
-            }
-            .foregroundStyle(isTargeted ? Theme.accent : stage)
-            .padding(.horizontal, 10).padding(.top, 10)
-            .accessibilityElement(children: .combine)
-            ScrollView(.vertical) {
-                LazyVStack(spacing: 6) {
-                    ForEach(issues) { CardView(issue: $0) }
+        Group {
+            if isCollapsed {
+                // Turned about its top-left corner, then moved back over the strip.
+                heading
+                    .fixedSize()
+                    .padding(.leading, 12)
+                    .frame(height: Self.collapsedWidth)
+                    .rotationEffect(.degrees(90), anchor: .topLeading)
+                    .offset(x: Self.collapsedWidth)
+                    .frame(width: Self.collapsedWidth, alignment: .leading)
+                    .help(name)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    heading
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10).padding(.top, 10)
+                    ScrollView(.vertical) {
+                        LazyVStack(spacing: 6) {
+                            ForEach(issues) { CardView(issue: $0) }
+                        }
+                        .padding(.horizontal, 6).padding(.bottom, 6)
+                    }
+                    .scrollIndicators(.automatic)
                 }
-                .padding(.horizontal, 6).padding(.bottom, 6)
             }
-            .scrollIndicators(.automatic)
         }
-        .frame(width: 280)
+        .frame(width: isCollapsed ? Self.collapsedWidth : 280)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.panel)
         .overlay(alignment: .top) { stage.frame(height: 3) }
@@ -132,6 +145,19 @@ struct ColumnView: View {
             return true
         } isTargeted: { isTargeted = $0 }
         .animation(.snappy(duration: 0.2), value: issues.map(\.key))
+    }
+
+    private var heading: some View {
+        HStack(spacing: 4) {
+            Text(name.uppercased())
+                .font(.system(size: UIScale.pt(12), weight: .bold))
+                .tracking(0.5)
+                .lineLimit(1)
+            Text("\(issues.count)")
+                .font(.system(size: UIScale.pt(12)).monospacedDigit())
+        }
+        .foregroundStyle(isTargeted ? Theme.accent : stage)
+        .accessibilityElement(children: .combine)
     }
 }
 

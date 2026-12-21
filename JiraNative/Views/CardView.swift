@@ -1,12 +1,5 @@
 import SwiftUI
 
-/// Jira issue-type colours, shared by cards and the starred list.
-let issueTypeColors: [String: Color] = [
-    "bug": .init(hex: 0xE2483D), "story": .init(hex: 0x63BA3C), "task": .init(hex: 0x4BADE8),
-    "epic": .init(hex: 0x904EE2), "sub-task": .init(hex: 0x8993A4), "subtask": .init(hex: 0x8993A4),
-    "spike": .init(hex: 0xF5A623),
-]
-
 struct CardView: View {
     @Environment(BoardStore.self) private var board
     @Environment(AppSettings.self) private var settings
@@ -20,12 +13,6 @@ struct CardView: View {
     /// For the "Move to" menu. A context menu can't wait for them, so hovering loads them.
     @State private var transitions: [Transition]?
     let issue: Issue
-
-    private static let priorities: [String: (String, Color)] = [
-        "highest": ("⇈", .init(hex: 0xD04437)), "high": ("↑", .init(hex: 0xE2483D)),
-        "medium": ("=", .init(hex: 0xE97F33)), "low": ("↓", .init(hex: 0x2A8735)),
-        "lowest": ("⇊", .init(hex: 0x57A55A)),
-    ]
 
     private var jiraURL: URL? {
         settings.siteURL?.appending(path: "browse/\(issue.key)")
@@ -47,11 +34,7 @@ struct CardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(issueTypeColors[type.lowercased()] ?? .gray)
-                    .frame(width: UIScale.pt(14), height: UIScale.pt(14))
-                    .help(type)
-                    .accessibilityLabel(type)
+                IssueTypeIcon(name: type)
                 Text(issue.key)
                     .font(.ui(.caption))
                     .strikethrough(f.isDone)
@@ -72,9 +55,7 @@ struct CardView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if let p = f.priority, let (icon, color) = Self.priorities[p.name.lowercased()] {
-                    Text(icon).fontWeight(.bold).foregroundStyle(color).help(p.name).accessibilityLabel("\(p.name) priority")
-                }
+                PriorityIcon(priority: f.priority)
                 if let est = board.estimate(for: issue) {
                     Text(est)
                         .font(.ui(.caption).monospacedDigit())

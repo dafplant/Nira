@@ -145,9 +145,8 @@ struct MenuBarView: View {
                     Image(systemName: icon.name).font(.ui(.caption)).foregroundStyle(.secondary)
                         .frame(width: UIScale.pt(14)).accessibilityLabel(icon.label)
                 } else {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(type.flatMap { issueTypeColors[$0.lowercased()] } ?? .secondary.opacity(0.5))
-                        .frame(width: 6, height: 6)
+                    IssueTypeIcon(name: type ?? "", size: 11)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                 }
                 Text(key).font(.ui(.caption).monospaced()).foregroundStyle(.secondary)
                 Text(title).lineLimit(1).truncationMode(.tail)
