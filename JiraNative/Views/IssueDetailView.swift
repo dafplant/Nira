@@ -261,7 +261,7 @@ struct IssueDetailView: View {
         let f = d.issue.fields
         let comments = d.comments.sorted { $0.created > $1.created } // newest first
         let richShown = rich.filter { !(f.extra[$0.id]?.content.isEmpty ?? true) }
-        return VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: 26) {
             pullRequestSection
 
             section("Description") {
@@ -582,11 +582,14 @@ struct IssueDetailView: View {
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: UIScale.pt(12), weight: .semibold))
-                .tracking(0.5)
-                .foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: 12) {
+            // A full-width band, so it can't be mistaken for a heading inside the ticket's own text.
+            Text(title)
+                .font(.system(size: UIScale.pt(14), weight: .bold))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 6))
+                .accessibilityAddTraits(.isHeader)
             content()
         }
     }
