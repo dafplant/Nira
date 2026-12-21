@@ -67,7 +67,7 @@ struct SidebarView: View {
                     PeoplePicker(people: board.boardPeople, selection: $board.people, meId: board.me?.accountId)
                 }
                 Button { showEpics.toggle() } label: {
-                    pickerRow(board.epicsLabel, .bolt)
+                    pickerRow(board.epicsLabel, .tag)
                 }
                 .buttonStyle(.plain)
                 .help("Filter by epic")

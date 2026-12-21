@@ -45,6 +45,12 @@ struct IssueDetailView: View {
     /// Counts loads of the issue: each one also reloads its pull requests.
     @State private var loads = 0
 
+    /// The view's width, in steps of 20 so a window resize doesn't redraw at every point.
+    @State private var width: CGFloat = 0
+    static let maxWidth: CGFloat = 1080
+    /// Room for the fields beside the description. Bigger text needs more.
+    private var isWide: Bool { width >= UIScale.pt(760) }
+
     // Back navigation
     /// Issues to go back to, most recent last.
     @State private var history: [String] = []
@@ -73,6 +79,7 @@ struct IssueDetailView: View {
         }
         .foregroundStyle(Theme.text)
         .background(Theme.card)
+        .onGeometryChange(for: CGFloat.self) { ($0.size.width / 20).rounded(.down) * 20 } action: { width = $0 }
         .task(id: key) { await load(fresh: false) }
         .onChange(of: key) { _, now in
             if now != requested { history = [] }
@@ -215,62 +222,26 @@ struct IssueDetailView: View {
 
     private func content(_ d: IssueDetail, _ rich: [JiraField]) -> some View {
         let f = d.issue.fields
-        let comments = d.comments.sorted { $0.created > $1.created } // newest first
-        let richShown = rich.filter { !(f.extra[$0.id]?.content.isEmpty ?? true) }
+        let columnWidth: CGFloat = isWide ? Self.maxWidth : 900
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(f.summary)
                     .font(.ui(.title2).weight(.semibold))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                fieldsGrid(d)
-                pullRequestSection
-
-                section("Description") {
-                    if let description = f.extra["description"], description != .null {
-                        ADFView(doc: description, attachments: d.attachments)
-                    } else {
-                        Text("No description").foregroundStyle(Theme.muted)
-                    }
-                }
-                ForEach(richShown, id: \.id) { field in
-                    section(field.name) { ADFView(doc: f.extra[field.id]!, attachments: d.attachments) }
-                }
-                if !d.attachments.isEmpty {
-                    section("Attachments (\(d.attachments.count))") {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(d.attachments) { AttachmentRow(attachment: $0) }
-                        }
-                    }
-                }
-                section("Activity") {
-                    Picker("Activity", selection: $showHistory) {
-                        Text("Comments (\(comments.count))").tag(false)
-                        Text("History").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    // Hidden rather than removed, so switching keeps a half-written comment.
-                    VStack(alignment: .leading, spacing: 8) {
-                        CommentComposer(key: key, mode: .new, onSaved: commentsChanged)
-                        ForEach(comments) { c in
-                            CommentView(comment: c, attachments: d.attachments, issueKey: key, me: board.me?.accountId,
-                                        inline: $inlineComposer, onSaved: commentsChanged, onDelete: { deleting = c })
-                        }
-                    }
-                    .frame(height: showHistory ? 0 : nil, alignment: .top)
-                    .clipped()
-                    .opacity(showHistory ? 0 : 1)
-                    .disabled(showHistory)
-                    .accessibilityHidden(showHistory)
-                    if showHistory { HistoryView(issueKey: key, reload: loads).id(key) }
+                // One layout for both widths, so resizing keeps a half-written comment.
+                let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+                layout {
+                    if !isWide { fields(d) }
+                    mainColumn(d, rich).frame(maxWidth: .infinity, alignment: .leading)
+                    if isWide { fields(d) }
                 }
             }
             .padding([.horizontal, .bottom], 20)
             .padding(.top, 8)
             // A readable column, centred when the window is wider (issue tabs).
-            .frame(maxWidth: 900, alignment: .leading)
+            .frame(maxWidth: columnWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         // Header stays pinned above the scrolling content.
@@ -279,9 +250,60 @@ struct IssueDetailView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 10)
-                .frame(maxWidth: 900, alignment: .leading)
+                .frame(maxWidth: columnWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .background(Theme.card)
+        }
+    }
+
+    /// Everything but the fields: pull requests, description, attachments and activity.
+    private func mainColumn(_ d: IssueDetail, _ rich: [JiraField]) -> some View {
+        let f = d.issue.fields
+        let comments = d.comments.sorted { $0.created > $1.created } // newest first
+        let richShown = rich.filter { !(f.extra[$0.id]?.content.isEmpty ?? true) }
+        return VStack(alignment: .leading, spacing: 18) {
+            pullRequestSection
+
+            section("Description") {
+                if let description = f.extra["description"], description != .null {
+                    ADFView(doc: description, attachments: d.attachments)
+                } else {
+                    Text("No description").foregroundStyle(Theme.muted)
+                }
+            }
+            ForEach(richShown, id: \.id) { field in
+                section(field.name) { ADFView(doc: f.extra[field.id]!, attachments: d.attachments) }
+            }
+            if !d.attachments.isEmpty {
+                section("Attachments (\(d.attachments.count))") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(d.attachments) { AttachmentRow(attachment: $0) }
+                    }
+                }
+            }
+            section("Activity") {
+                Picker("Activity", selection: $showHistory) {
+                    Text("Comments (\(comments.count))").tag(false)
+                    Text("History").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                // Hidden rather than removed, so switching keeps a half-written comment.
+                VStack(alignment: .leading, spacing: 8) {
+                    CommentComposer(key: key, mode: .new, onSaved: commentsChanged)
+                    ForEach(comments) { c in
+                        CommentView(comment: c, attachments: d.attachments, issueKey: key, me: board.me?.accountId,
+                                    inline: $inlineComposer, onSaved: commentsChanged, onDelete: { deleting = c })
+                    }
+                }
+                .frame(height: showHistory ? 0 : nil, alignment: .top)
+                .clipped()
+                .opacity(showHistory ? 0 : 1)
+                .disabled(showHistory)
+                .accessibilityHidden(showHistory)
+                if showHistory { HistoryView(issueKey: key, reload: loads).id(key) }
+            }
         }
     }
 
@@ -302,7 +324,7 @@ struct IssueDetailView: View {
         let starred = stars.isStarred(key)
         return HStack(spacing: 8) {
             if let previous = history.last {
-                Button(action: goBack) { Image(systemName: "chevron.left") }
+                Button(action: goBack) { headerIcon(.back) }
                     .keyboardShortcut("[")
                     .help("Back to \(previous) (⌘[)")
                     .accessibilityLabel("Back to \(previous)")
@@ -319,33 +341,31 @@ struct IssueDetailView: View {
                 .fixedSize()
             if let url = settings.siteURL?.appending(path: "browse/\(key)") {
                 Button { copy(url.absoluteString, shown: $linkCopied) } label: {
-                    Image(systemName: linkCopied ? "checkmark" : "link")
-                        .foregroundStyle(linkCopied ? Color.green : Theme.muted)
+                    headerIcon(linkCopied ? .tick : .link, color: linkCopied ? .green : nil)
                 }
                 .help(linkCopied ? "Copied" : "Copy Jira link")
                 .accessibilityLabel("Copy Jira link")
                 .pointerStyle(.link)
             }
             Button { copy(d.issue.branchName, shown: $branchCopied) } label: {
-                Image(systemName: branchCopied ? "checkmark" : "arrow.triangle.branch")
-                    .foregroundStyle(branchCopied ? Color.green : Theme.muted)
+                headerIcon(branchCopied ? .tick : .branch, color: branchCopied ? .green : nil)
             }
             .help(branchCopied ? "Copied" : "Copy branch name: \(d.issue.branchName)")
             .accessibilityLabel("Copy branch name")
             .pointerStyle(.link)
             Spacer()
             Button { stars.set(d.issue, starred: !starred) } label: {
-                Image(systemName: starred ? "star.fill" : "star").foregroundStyle(starred ? Theme.star : Theme.muted)
+                headerIcon(starred ? .star : .starOutline, color: starred ? Theme.star : nil)
             }
             .help(starred ? "Unstar" : "Star")
             .accessibilityLabel(starred ? "Unstar" : "Star")
             .pointerStyle(.link)
-            Button { Task { await load(fresh: true) } } label: { Image(systemName: "arrow.clockwise") }
+            Button { Task { await load(fresh: true) } } label: { headerIcon(.reload) }
                 .help("Reload")
                 .accessibilityLabel("Reload")
                 .pointerStyle(.link)
             if let url = settings.siteURL?.appending(path: "browse/\(key)") {
-                Button { openURL(url) } label: { Image(systemName: "arrow.up.right.square") }
+                Button { openURL(url) } label: { headerIcon(.external) }
                     .help("Open in Jira")
                     .accessibilityLabel("Open in Jira")
                     .pointerStyle(.link)
@@ -354,11 +374,11 @@ struct IssueDetailView: View {
                 Button {
                     onClose()
                     IssueTabs.open(key, with: openWindow)
-                } label: { Image(systemName: "macwindow.badge.plus") }
+                } label: { headerIcon(.newTab) }
                     .help("Open in New Tab")
                     .accessibilityLabel("Open in New Tab")
                     .pointerStyle(.link)
-                Button(action: onClose) { Image(systemName: "xmark") }
+                Button(action: onClose) { headerIcon(.close) }
                     .keyboardShortcut(.cancelAction)
                     .help("Close (Esc)")
                     .accessibilityLabel("Close")
@@ -368,125 +388,143 @@ struct IssueDetailView: View {
         .buttonStyle(.borderless)
     }
 
-    private func fieldsGrid(_ d: IssueDetail) -> some View {
+    private func headerIcon(_ glyph: SidebarIcon.Glyph, color: Color? = nil) -> some View {
+        SidebarIcon(glyph: glyph, size: UIScale.pt(14), color: color)
+            .frame(width: UIScale.pt(22), height: UIScale.pt(22))
+            .contentShape(.rect)
+    }
+
+    /// A panel beside the description when there's room, otherwise a grid above it.
+    @ViewBuilder private func fields(_ d: IssueDetail) -> some View {
+        if isWide {
+            VStack(alignment: .leading, spacing: 14) { fieldRows(d) }
+                .padding(14)
+                .frame(width: UIScale.pt(270), alignment: .leading)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 8))
+        } else {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 10) { fieldRows(d) }
+        }
+    }
+
+    @ViewBuilder private func fieldRows(_ d: IssueDetail) -> some View {
         let f = d.issue.fields
-        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 10) {
-            field("Status") {
-                HStack(spacing: 8) {
-                    StatusBadge(status: f.status)
-                    let moves = transitions.filter { $0.to.id != f.status.id }
-                    if !moves.isEmpty {
-                        Menu("Move") {
-                            ForEach(moves) { t in
-                                Button(t.label) { Task { await transition(d.issue, t) } }
-                            }
+        field("Status") {
+            HStack(spacing: 8) {
+                StatusBadge(status: f.status)
+                let moves = transitions.filter { $0.to.id != f.status.id }
+                if !moves.isEmpty {
+                    Menu("Move") {
+                        ForEach(moves) { t in
+                            Button(t.label) { Task { await transition(d.issue, t) } }
                         }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                        .disabled(working)
-                        .help("Change status")
-                        .pointerStyle(.link)
                     }
-                    if working { ProgressView().controlSize(.small) }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(working)
+                    .help("Change status")
+                    .pointerStyle(.link)
+                }
+                if working { ProgressView().controlSize(.small) }
+            }
+        }
+        field("Assignee") {
+            Button { showAssign = true } label: {
+                HStack(spacing: 4) {
+                    PersonLabel(user: f.assignee, empty: "Unassigned")
+                    Image(systemName: "chevron.down").font(.ui(.caption2)).foregroundStyle(Theme.muted)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(working)
+            .help("Assign")
+            .pointerStyle(.link)
+            .popover(isPresented: $showAssign, arrowEdge: .bottom) {
+                AssignPicker(key: key, current: f.assignee, reporter: d.reporter) { user in
+                    Task { await assign(user) }
                 }
             }
-            field("Assignee") {
-                Button { showAssign = true } label: {
-                    HStack(spacing: 4) {
-                        PersonLabel(user: f.assignee, empty: "Unassigned")
-                        Image(systemName: "chevron.down").font(.ui(.caption2)).foregroundStyle(Theme.muted)
-                    }
-                    .contentShape(Rectangle())
+        }
+        field("Reporter") { PersonLabel(user: d.reporter, empty: "—") }
+        field("Priority") { Text(f.priority?.name ?? "—") }
+        if let estField = board.estField {
+            field(JiraDuration.timeFields.contains(estField) ? "Estimate" : board.estLabel) {
+                Text(board.estimate(for: d.issue) ?? "—")
+            }
+        }
+        field("Time tracking") {
+            VStack(alignment: .leading, spacing: 6) {
+                if let tt = d.timeTracking { TimeTrackingView(tt: tt) }
+                HStack {
+                    Button("Log Time…") { showLogWork = true }.pointerStyle(.link)
+                    Button("Set Remaining…") { showRemaining = true }.pointerStyle(.link)
                 }
-                .buttonStyle(.plain)
-                .disabled(working)
-                .help("Assign")
-                .pointerStyle(.link)
-                .popover(isPresented: $showAssign, arrowEdge: .bottom) {
-                    AssignPicker(key: key, current: f.assignee, reporter: d.reporter) { user in
-                        Task { await assign(user) }
-                    }
+                .controlSize(.small)
+            }
+            .sheet(isPresented: $showLogWork) {
+                LogWorkSheet(key: key, tt: d.timeTracking) { seconds, started, remaining, desc in
+                    try await board.logWork(key, seconds: seconds, started: started, remaining: remaining, description: desc)
+                    Task { await applied { _ in } }
                 }
             }
-            field("Reporter") { PersonLabel(user: d.reporter, empty: "—") }
-            field("Priority") { Text(f.priority?.name ?? "—") }
-            if let estField = board.estField {
-                field(JiraDuration.timeFields.contains(estField) ? "Estimate" : board.estLabel) {
-                    Text(board.estimate(for: d.issue) ?? "—")
+            .sheet(isPresented: $showRemaining) {
+                RemainingSheet(key: key, tt: d.timeTracking) { remaining in
+                    try await board.setRemaining(key, remaining)
+                    Task { await applied { _ in } }
                 }
             }
-            field("Time tracking") {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let tt = d.timeTracking { TimeTrackingView(tt: tt) }
-                    HStack {
-                        Button("Log Time…") { showLogWork = true }.pointerStyle(.link)
-                        Button("Set Remaining…") { showRemaining = true }.pointerStyle(.link)
-                    }
-                    .controlSize(.small)
+        }
+        field("Components") {
+            Button { showComponents = true } label: {
+                HStack(spacing: 4) {
+                    Text(d.components.isEmpty ? "None" : d.components.map(\.name).joined(separator: ", "))
+                        .foregroundStyle(d.components.isEmpty ? Theme.muted : .primary)
+                    Image(systemName: "chevron.down").font(.ui(.caption2)).foregroundStyle(Theme.muted)
                 }
-                .sheet(isPresented: $showLogWork) {
-                    LogWorkSheet(key: key, tt: d.timeTracking) { seconds, started, remaining, desc in
-                        try await board.logWork(key, seconds: seconds, started: started, remaining: remaining, description: desc)
-                        Task { await applied { _ in } }
-                    }
-                }
-                .sheet(isPresented: $showRemaining) {
-                    RemainingSheet(key: key, tt: d.timeTracking) { remaining in
-                        try await board.setRemaining(key, remaining)
-                        Task { await applied { _ in } }
-                    }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Change components")
+            .pointerStyle(.link)
+            .popover(isPresented: $showComponents, arrowEdge: .bottom) {
+                ComponentPicker(key: key, current: d.components) { names in
+                    Task { await setComponents(names) }
                 }
             }
-            field("Components") {
-                Button { showComponents = true } label: {
-                    HStack(spacing: 4) {
-                        Text(d.components.isEmpty ? "None" : d.components.map(\.name).joined(separator: ", "))
-                            .foregroundStyle(d.components.isEmpty ? Theme.muted : .primary)
-                        Image(systemName: "chevron.down").font(.ui(.caption2)).foregroundStyle(Theme.muted)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Change components")
-                .pointerStyle(.link)
-                .popover(isPresented: $showComponents, arrowEdge: .bottom) {
-                    ComponentPicker(key: key, current: d.components) { names in
-                        Task { await setComponents(names) }
-                    }
-                }
-            }
-            if details.sprintFieldId != nil {
-                let sprints = d.sprints(field: details.sprintFieldId)
-                field("Sprint") {
-                    if sprints.isEmpty {
-                        Text("—")
-                    } else {
-                        ExpandableField(summary: sprints.count == 1 ? "1 sprint" : "\(sprints.count) sprints",
-                                        spacing: 2, isExpanded: $showSprints) {
-                            ForEach(sprints.reversed()) { sprint in
-                                HStack(spacing: 6) {
-                                    Text(sprint.name).foregroundStyle(sprint.state == "closed" ? Theme.muted : .primary)
-                                    if let state = sprint.state, state != "closed" {
-                                        Text(state.uppercased())
-                                            .font(.ui(.caption2).weight(.semibold))
-                                            .foregroundStyle(Theme.muted)
-                                    }
+        }
+        if details.sprintFieldId != nil {
+            let sprints = d.sprints(field: details.sprintFieldId)
+            field("Sprint") {
+                if sprints.isEmpty {
+                    Text("—")
+                } else {
+                    ExpandableField(summary: sprints.count == 1 ? "1 sprint" : "\(sprints.count) sprints",
+                                    spacing: 2, isExpanded: $showSprints) {
+                        ForEach(sprints.reversed()) { sprint in
+                            HStack(spacing: 6) {
+                                Text(sprint.name).foregroundStyle(sprint.state == "closed" ? Theme.muted : .primary)
+                                if let state = sprint.state, state != "closed" {
+                                    Text(state.uppercased())
+                                        .font(.ui(.caption2).weight(.semibold))
+                                        .foregroundStyle(Theme.muted)
                                 }
                             }
                         }
                     }
                 }
             }
-            field("Linked issues") { linkedIssues(d) }
-            if !f.labels.isEmpty {
-                field("Labels") {
-                    HStack(spacing: 4) {
-                        ForEach(f.labels, id: \.self) { label in
-                            Text(label)
-                                .font(.ui(.caption))
-                                .padding(.horizontal, 4).padding(.vertical, 1)
-                                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 3))
-                        }
+        }
+        field("Linked issues") { linkedIssues(d) }
+        if !f.labels.isEmpty {
+            field("Labels") {
+                // The panel is too narrow for a row of labels.
+                let layout = isWide ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+                layout {
+                    ForEach(f.labels, id: \.self) { label in
+                        Text(label)
+                            .font(.ui(.caption))
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 3))
                     }
                 }
             }
@@ -503,7 +541,7 @@ struct IssueDetailView: View {
                 ForEach(groups, id: \.relation) { group in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(group.relation).font(.ui(.caption)).foregroundStyle(Theme.muted)
-                        ForEach(group.issues) { LinkedIssueRow(issue: $0, onOpen: follow) }
+                        ForEach(group.issues) { LinkedIssueRow(issue: $0, isStacked: isWide, onOpen: follow) }
                     }
                 }
             }
@@ -527,12 +565,19 @@ struct IssueDetailView: View {
         }
     }
 
-    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        GridRow {
-            Text(label)
-                .foregroundStyle(Theme.muted)
-                .gridColumnAlignment(.trailing)
-            content()
+    @ViewBuilder private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        if isWide {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).font(.ui(.caption)).foregroundStyle(Theme.muted)
+                content()
+            }
+        } else {
+            GridRow {
+                Text(label)
+                    .foregroundStyle(Theme.muted)
+                    .gridColumnAlignment(.trailing)
+                content()
+            }
         }
     }
 
@@ -597,12 +642,15 @@ struct ExpandableField<Content: View>: View {
 
 struct LinkedIssueRow: View {
     let issue: IssueLink.Linked
+    /// Puts the status under the link, for narrow places.
+    var isStacked = false
     let onOpen: (String) -> Void
     @State private var hovering = false
 
     var body: some View {
         let summary = issue.fields?.summary ?? ""
-        HStack(spacing: 6) {
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 6))
+        layout {
             Button { onOpen(issue.key) } label: {
                 HStack(spacing: 6) {
                     Text(issue.key).fontWeight(.medium).fixedSize()

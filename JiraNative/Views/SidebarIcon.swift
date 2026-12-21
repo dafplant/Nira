@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// The flat icons in the sidebar, toolbar and issue types: solid shapes in one colour with softly rounded corners and a thin darker edge.
+/// The flat icons in the sidebar, toolbars, issue header and issue types: solid shapes in one colour with softly rounded corners and a thin darker edge.
 struct SidebarIcon: View {
     enum Glyph {
         case board, sprint, backlog, bolt, funnel, star, person, people, sidebar, reload
         // Issue types
         case bug, bookmark, check, subtask, magnifier, dot
+        // Filters and issue actions
+        case tag, box, starOutline, back, close, tick, link, branch, external, newTab
     }
 
     let glyph: Glyph
@@ -13,6 +15,7 @@ struct SidebarIcon: View {
     var size: CGFloat?
     /// Replaces the standard blue; the edge is a darker shade of it.
     var color: Color?
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Canvas { context, size in
@@ -32,18 +35,35 @@ struct SidebarIcon: View {
             }
         }
         .frame(width: size ?? UIScale.pt(15), height: size ?? UIScale.pt(15))
+        .opacity(isEnabled ? 1 : 0.4)
         .accessibilityHidden(true)
     }
 }
 
 private extension SidebarIcon.Glyph {
     /// Corner radius in grid units. Shapes with thin lines take less.
-    var rounding: CGFloat { self == .reload || self == .bug ? 0.5 : 1 }
+    var rounding: CGFloat {
+        switch self {
+        case .reload, .bug, .box, .starOutline, .link, .branch, .external: 0.5
+        default: 1
+        }
+    }
 
     /// A line drawn in white over the shape.
     var mark: Path? {
-        guard self == .check else { return nil }
-        return Path { $0.addLines([CGPoint(x: 4.6, y: 8.4), CGPoint(x: 7, y: 10.8), CGPoint(x: 11.4, y: 5.4)]) }
+        switch self {
+        case .check:
+            Path { $0.addLines([CGPoint(x: 4.6, y: 8.4), CGPoint(x: 7, y: 10.8), CGPoint(x: 11.4, y: 5.4)]) }
+        case .tag:
+            // Just long enough for the round caps to draw a dot.
+            Path { $0.addLines([CGPoint(x: 5, y: 5), CGPoint(x: 5.01, y: 5)]) }
+        case .newTab:
+            Path { p in
+                p.addLines([CGPoint(x: 8, y: 5), CGPoint(x: 8, y: 11)])
+                p.addLines([CGPoint(x: 5, y: 8), CGPoint(x: 11, y: 8)])
+            }
+        default: nil
+        }
     }
 
     /// The shape on a 16 × 16 grid, inset by the rounding plus 0.5 to leave room for the outline.
@@ -145,14 +165,63 @@ private extension SidebarIcon.Glyph {
             }
         case .dot:
             Path(ellipseIn: CGRect(x: 4, y: 4, width: 8, height: 8))
+        case .tag:
+            Path { p in
+                p.addLines([CGPoint(x: 1.5, y: 1.5), CGPoint(x: 8, y: 1.5), CGPoint(x: 14.5, y: 8),
+                            CGPoint(x: 8, y: 14.5), CGPoint(x: 1.5, y: 8)])
+                p.closeSubpath()
+            }
+        case .box:
+            Path(CGRect(x: 2, y: 2, width: 12, height: 12)).strokedPath(StrokeStyle(lineWidth: 0.6, lineJoin: .round))
+        case .starOutline:
+            SidebarIcon.Glyph.star.path.strokedPath(StrokeStyle(lineWidth: 0.4, lineJoin: .round))
+        case .back:
+            Path { $0.addThinLine([CGPoint(x: 10.5, y: 2.5), CGPoint(x: 5, y: 8), CGPoint(x: 10.5, y: 13.5)]) }
+        case .close:
+            Path { p in
+                p.addThinLine([CGPoint(x: 3, y: 3), CGPoint(x: 13, y: 13)])
+                p.addThinLine([CGPoint(x: 13, y: 3), CGPoint(x: 3, y: 13)])
+            }
+        case .tick:
+            Path { $0.addThinLine([CGPoint(x: 2.5, y: 8.5), CGPoint(x: 6.5, y: 12.5), CGPoint(x: 13.5, y: 4)]) }
+        case .link:
+            Path { p in
+                for center in [CGPoint(x: 5.4, y: 10.6), CGPoint(x: 10.6, y: 5.4)] {
+                    let ring = Path(roundedRect: CGRect(x: -4, y: -2.3, width: 8, height: 4.6), cornerRadius: 2.3)
+                        .strokedPath(StrokeStyle(lineWidth: 0.7))
+                    p.addPath(ring, transform: CGAffineTransform(translationX: center.x, y: center.y).rotated(by: -.pi / 4))
+                }
+            }
+        case .branch:
+            Path { p in
+                for center in [CGPoint(x: 4, y: 3), CGPoint(x: 4, y: 13), CGPoint(x: 12, y: 4.5)] {
+                    p.addEllipse(in: CGRect(x: center.x - 1.7, y: center.y - 1.7, width: 3.4, height: 3.4))
+                }
+                p.addThinLine([CGPoint(x: 4, y: 3), CGPoint(x: 4, y: 13)], width: 0.8)
+                let arm = Path { a in
+                    a.move(to: CGPoint(x: 12, y: 4.5))
+                    a.addQuadCurve(to: CGPoint(x: 4, y: 10.5), control: CGPoint(x: 12, y: 9.5))
+                }
+                p.addPath(arm.strokedPath(StrokeStyle(lineWidth: 0.8)))
+            }
+        case .external:
+            Path { p in
+                p.addThinLine([CGPoint(x: 6.5, y: 3), CGPoint(x: 2, y: 3), CGPoint(x: 2, y: 14), CGPoint(x: 13, y: 14),
+                               CGPoint(x: 13, y: 9.5)], width: 1)
+                p.addThinLine([CGPoint(x: 7, y: 9), CGPoint(x: 12.5, y: 3.5)], width: 1)
+                p.addLines([CGPoint(x: 9.5, y: 1.5), CGPoint(x: 14.5, y: 1.5), CGPoint(x: 14.5, y: 6.5)])
+                p.closeSubpath()
+            }
+        case .newTab:
+            Path(CGRect(x: 1.5, y: 2, width: 13, height: 12))
         }
     }
 }
 
 private extension Path {
     /// An open line; the icon's rounding gives it its thickness.
-    mutating func addThinLine(_ points: [CGPoint]) {
-        addPath(Path { $0.addLines(points) }.strokedPath(StrokeStyle(lineWidth: 0.4)))
+    mutating func addThinLine(_ points: [CGPoint], width: CGFloat = 0.4) {
+        addPath(Path { $0.addLines(points) }.strokedPath(StrokeStyle(lineWidth: width)))
     }
 
     /// A half-ellipse standing on the grid's bottom edge.

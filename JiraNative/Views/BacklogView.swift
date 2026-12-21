@@ -37,6 +37,7 @@ struct BacklogView: View {
 
     var body: some View {
         content
+            .boardBackground()
             .uiScaled()
             .frame(minWidth: 560, minHeight: 360)
             .navigationTitle("Backlog")
@@ -44,18 +45,14 @@ struct BacklogView: View {
             .searchable(text: $query, placement: .toolbar, prompt: "Filter backlog")
             .toolbar {
                 Button { showPeople.toggle() } label: {
-                    Label(BoardStore.label(for: people, among: backlogPeople),
-                          systemImage: people.isEmpty ? "person.2" : "person.2.fill")
-                        .labelStyle(.titleAndIcon)
+                    ToolbarLabel(BoardStore.label(for: people, among: backlogPeople), .people)
                 }
                 .help("Filter by assignee").pointerStyle(.link)
                 .popover(isPresented: $showPeople, arrowEdge: .bottom) {
                     PeoplePicker(people: backlogPeople, selection: $people, meId: board.me?.accountId).uiScaled()
                 }
                 Button { showEpics.toggle() } label: {
-                    Label(BoardStore.label(for: epics, among: backlogEpics),
-                          systemImage: epics.isEmpty ? "bolt" : "bolt.fill")
-                        .labelStyle(.titleAndIcon)
+                    ToolbarLabel(BoardStore.label(for: epics, among: backlogEpics), .tag)
                 }
                 .help("Filter by epic").pointerStyle(.link)
                 .popover(isPresented: $showEpics, arrowEdge: .bottom) {

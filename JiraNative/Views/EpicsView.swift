@@ -30,19 +30,17 @@ struct EpicsView: View {
 
     var body: some View {
         content
+            .boardBackground()
             .uiScaled()
             .frame(minWidth: 560, minHeight: 360)
             .navigationTitle("Epics")
             .navigationSubtitle(board.boardName)
             .searchable(text: $query, placement: .toolbar, prompt: "Filter epics")
             .toolbar {
-                Toggle(isOn: $showDone) { Label("Show Done", systemImage: "checkmark.circle") }
-                    .labelStyle(.titleAndIcon)
+                Toggle(isOn: $showDone) { ToolbarLabel("Show Done", showDone ? .check : .box) }
                     .help(showDone ? "Hide done epics" : "Show done epics").pointerStyle(.link)
                 Button { showPeople.toggle() } label: {
-                    Label(BoardStore.label(for: people, among: epicPeople),
-                          systemImage: people.isEmpty ? "person.2" : "person.2.fill")
-                        .labelStyle(.titleAndIcon)
+                    ToolbarLabel(BoardStore.label(for: people, among: epicPeople), .people)
                 }
                 .help("Filter by assignee").pointerStyle(.link)
                 .popover(isPresented: $showPeople, arrowEdge: .bottom) {

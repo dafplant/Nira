@@ -174,7 +174,7 @@ private struct IssueModal: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onClose)
                 IssueDetailView(key: key, onOpen: onOpen, onClose: onClose)
-                    .frame(width: min(900, geo.size.width - 32), height: max(0, geo.size.height - 32))
+                    .frame(width: min(IssueDetailView.maxWidth, geo.size.width - 32), height: max(0, geo.size.height - 32))
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border))

@@ -77,8 +77,8 @@ struct MenuBarView: View {
             if inbox.isLoading {
                 ProgressView().controlSize(.small)
             } else {
-                Button { Task { await inbox.refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Refresh").pointerStyle(.link)
+                Button { Task { await inbox.refresh() } } label: { SidebarIcon(glyph: .reload) }
+                    .buttonStyle(.borderless).help("Refresh").accessibilityLabel("Refresh").pointerStyle(.link)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

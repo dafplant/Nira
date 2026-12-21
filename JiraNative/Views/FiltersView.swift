@@ -36,6 +36,7 @@ struct FiltersView: View {
             Divider()
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .boardBackground()
         .uiScaled()
         .frame(minWidth: 560, minHeight: 360)
         .navigationTitle("Filters")
@@ -43,7 +44,7 @@ struct FiltersView: View {
         .toolbar {
             filterMenu
             Button { if let url = jiraURL { openURL(url) } } label: {
-                Label("Open in Jira", systemImage: "arrow.up.right.square")
+                Label { Text("Open in Jira") } icon: { SidebarIcon(glyph: .external, size: 16).frame(width: 28) }
             }
             .disabled(jiraURL == nil)
             .help("Open in Jira").pointerStyle(.link)
@@ -66,9 +67,7 @@ struct FiltersView: View {
                 }
             }
         } label: {
-            Label(filterName ?? "Starred Filters", systemImage: filterId.isEmpty
-                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                .labelStyle(.titleAndIcon)
+            ToolbarLabel(filterName ?? "Starred Filters", .funnel)
         }
         .help("Your starred Jira filters").pointerStyle(.link)
     }

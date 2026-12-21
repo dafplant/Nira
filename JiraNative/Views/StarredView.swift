@@ -25,6 +25,7 @@ struct StarredView: View {
                 }
             }
         }
+        .boardBackground()
         .uiScaled()
         .frame(minWidth: 520, minHeight: 320)
         .navigationTitle("Starred")
