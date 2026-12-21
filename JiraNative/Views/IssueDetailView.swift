@@ -38,6 +38,11 @@ struct IssueDetailView: View {
     @State private var showSprints = false
     @State private var showLinks = false
 
+    // Pull requests load after the issue, so they never hold it up.
+    @State private var pullRequests: PullRequestResult?
+    /// Counts loads of the issue: each one also reloads its pull requests.
+    @State private var loads = 0
+
     // Back navigation
     /// Issues to go back to, most recent last.
     @State private var history: [String] = []
@@ -72,7 +77,9 @@ struct IssueDetailView: View {
             requested = nil
             showSprints = false
             showLinks = false
+            pullRequests = nil
         }
+        .task(id: "\(key)|\(loads)") { await loadPullRequests() }
         .task(id: "\(key)|\(loadedIssue?.fields.status.id ?? "")") { await loadTransitions() }
         // A change made elsewhere (a drag on the board) shows here too.
         .onChange(of: boardCopy.map(Self.signature)) { _, now in
@@ -121,6 +128,14 @@ struct IssueDetailView: View {
         transitions = (try? await board.transitions(for: key)) ?? []
     }
 
+    /// A failure hides the section (or keeps what's shown): not every site or account has
+    /// access to development information.
+    private func loadPullRequests() async {
+        guard let issue = loadedIssue, issue.key == key,
+              let result = try? await details.pullRequests(issueId: issue.id), !Task.isCancelled else { return }
+        pullRequests = result
+    }
+
     /// Patches the shown copy right away, then reloads it from Jira.
     private func applied(_ change: (inout IssueFields) -> Void) async {
         if case .loaded(var d, let rich) = phase {
@@ -166,7 +181,7 @@ struct IssueDetailView: View {
         }
     }
 
-    private func setComponents(_ names: [String]) async {
+    private func setComponents(_ names: [IssueFields.Named]) async {
         await run {
             try await board.setComponents(key, names)
             if case .loaded(var d, let rich) = phase {
@@ -187,6 +202,7 @@ struct IssueDetailView: View {
             let detail = try await details.fetch(key, estField: board.estField, fresh: fresh)
             let rich = await details.richTextFields()
             phase = .loaded(detail, rich)
+            loads += 1
         } catch {
             if Task.isCancelled { return }
             phase = .failed(error.localizedDescription)
@@ -206,6 +222,7 @@ struct IssueDetailView: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 fieldsGrid(d)
+                pullRequestSection
 
                 section("Description") {
                     if let description = f.extra["description"], description != .null {
@@ -401,7 +418,7 @@ struct IssueDetailView: View {
             field("Components") {
                 Button { showComponents = true } label: {
                     HStack(spacing: 4) {
-                        Text(d.components.isEmpty ? "None" : d.components.joined(separator: ", "))
+                        Text(d.components.isEmpty ? "None" : d.components.map(\.name).joined(separator: ", "))
                             .foregroundStyle(d.components.isEmpty ? Theme.muted : .primary)
                         Image(systemName: "chevron.down").font(.ui(.caption2)).foregroundStyle(Theme.muted)
                     }
@@ -468,6 +485,23 @@ struct IssueDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var pullRequestSection: some View {
+        switch pullRequests {
+        case .loaded(let prs) where !prs.isEmpty:
+            section("Pull requests (\(prs.count))") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(prs) { PullRequestRow(pr: $0) }
+                }
+            }
+        case .unavailable(let count):
+            section("Pull requests (\(count))") {
+                Text("Couldn't load details. Open the issue in Jira to see them.").foregroundStyle(Theme.muted)
+            }
+        default:
+            EmptyView()
         }
     }
 

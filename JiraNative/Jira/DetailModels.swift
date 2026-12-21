@@ -8,7 +8,7 @@ nonisolated struct IssueDetail: Decodable, Sendable {
     var attachments: [Attachment]
     var reporter: JiraUser?
     var timeTracking: TimeTracking?
-    var components: [String]
+    var components: [IssueFields.Named]
     var links: [IssueLink]
 
     private nonisolated struct Extras: Decodable {
@@ -32,7 +32,7 @@ nonisolated struct IssueDetail: Decodable, Sendable {
         reporter = x.reporter
         // Jira returns an empty object when time tracking has never been used.
         timeTracking = x.timetracking.flatMap { $0.isEmpty ? nil : $0 }
-        components = (x.components ?? []).map(\.name)
+        components = x.components ?? []
         links = x.issuelinks ?? []
     }
 

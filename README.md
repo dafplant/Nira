@@ -4,6 +4,7 @@ A native macOS app for Jira Cloud boards. 5MB install, ~150MB RAM usage
 
 - Sprint boards and the backlog, with a sidebar to switch boards and filter by assignee
 - Drag cards to change status; assign, log work and comment (with mentions and images)
+- Pull requests linked to an issue (GitHub and others), when your Jira site is connected to them
 - An epics list, and filtering by epic on the board and backlog
 - Issue details in their own windows or tabs, and starred issues and epics
 - A menu bar icon with your issues, plus notifications when you're assigned or mentioned

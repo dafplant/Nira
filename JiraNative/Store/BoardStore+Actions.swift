@@ -108,17 +108,26 @@ extension BoardStore {
 
     // MARK: Components
 
-    /// Components defined in the issue's project, by name.
-    func projectComponents(_ key: String) async throws -> [String] {
-        let project = key.split(separator: "-").dropLast().joined(separator: "-")
-        let path = "rest/api/3/project/\(project.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? project)/components"
-        let list: [IssueFields.Named] = try await writer().get(path)
-        return list.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    /// Every component the issue can take, from its edit metadata. For projects on Compass
+    /// this is the whole Compass catalog, not just components already used in the project.
+    func availableComponents(_ key: String) async throws -> [IssueFields.Named] {
+        nonisolated struct EditMeta: Decodable {
+            nonisolated struct Fields: Decodable {
+                nonisolated struct Field: Decodable { var allowedValues: [IssueFields.Named]? }
+                var components: Field?
+            }
+            var fields: Fields
+        }
+        let meta: EditMeta = try await writer().get("\(Self.issuePath(key))/editmeta")
+        guard let list = meta.fields.components?.allowedValues else {
+            throw JiraError(status: 0, message: "Components can't be edited on this issue")
+        }
+        return list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// Replaces the issue's components.
-    func setComponents(_ key: String, _ names: [String]) async throws {
-        let list = JSONValue.array(names.map { ["name": .string($0)] })
+    func setComponents(_ key: String, _ components: [IssueFields.Named]) async throws {
+        let list = JSONValue.array(components.map { c in c.id.map { ["id": .string($0)] } ?? ["name": .string(c.name)] })
         try await writer().send(Self.issuePath(key), method: "PUT", json: ["fields": ["components": list]])
     }
 

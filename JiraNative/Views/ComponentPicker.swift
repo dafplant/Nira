@@ -4,35 +4,36 @@ import SwiftUI
 /// Each tick saves the whole set right away.
 struct ComponentPicker: View {
     let key: String
-    let current: [String]
-    let save: ([String]) -> Void
+    let current: [IssueFields.Named]
+    let save: ([IssueFields.Named]) -> Void
 
     @Environment(BoardStore.self) private var board
-    @State private var options: [String]?
+    @State private var options: [IssueFields.Named]?
     @State private var selection: Set<String> = []
     @State private var query = ""
     @State private var loadError: String?
 
-    private var all: [String] {
+    private var all: [IssueFields.Named] {
         // Keep components the issue has even if the project no longer lists them.
-        let extra = current.filter { !(options ?? []).contains($0) }
+        let names = Set((options ?? []).map(\.name))
+        let extra = current.filter { !names.contains($0.name) }
         return (options ?? []) + extra
     }
 
-    private var shown: [String] {
+    private var shown: [IssueFields.Named] {
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
-        return all.filter { name in terms.allSatisfy { name.lowercased().contains($0) } }
+        return all.filter { c in terms.allSatisfy { c.name.lowercased().contains($0) } }
     }
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
             if shown.isEmpty { Text("No matches").foregroundStyle(.secondary).padding(6) }
-            ForEach(shown, id: \.self) { name in
-                Toggle(name, isOn: Binding(
-                    get: { selection.contains(name) },
+            ForEach(shown, id: \.name) { c in
+                Toggle(c.name, isOn: Binding(
+                    get: { selection.contains(c.name) },
                     set: { on in
-                        if on { selection.insert(name) } else { selection.remove(name) }
-                        save(all.filter(selection.contains))
+                        if on { selection.insert(c.name) } else { selection.remove(c.name) }
+                        save(all.filter { selection.contains($0.name) })
                     }
                 ))
                 .toggleStyle(.checkbox)
@@ -52,7 +53,7 @@ struct ComponentPicker: View {
             } else if options == nil {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity)
             } else if all.isEmpty {
-                Text("This project has no components").foregroundStyle(.secondary)
+                Text("No components available").foregroundStyle(.secondary)
             } else if all.count > 12 {
                 // A ScrollView in a popover collapses without a fixed height.
                 ScrollView { rows }
@@ -64,8 +65,8 @@ struct ComponentPicker: View {
         .padding(12)
         .frame(width: UIScale.pt(300))
         .task {
-            selection = Set(current)
-            do { options = try await board.projectComponents(key) } catch { loadError = error.localizedDescription }
+            selection = Set(current.map(\.name))
+            do { options = try await board.availableComponents(key) } catch { loadError = error.localizedDescription }
         }
     }
 }

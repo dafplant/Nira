@@ -68,6 +68,11 @@ final class DetailStore {
         return try await client.get("rest/api/3/issue/\(encoded)?fields=\(fields)")
     }
 
+    /// Pull requests linked to an issue, by its numeric id.
+    func pullRequests(issueId: String) async throws -> PullRequestResult {
+        try await client().pullRequests(issueId: issueId)
+    }
+
     // MARK: Attachments
 
     func image(for attachment: Attachment) async throws -> NSImage {
