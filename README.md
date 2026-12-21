@@ -7,7 +7,7 @@ A native macOS app for Jira Cloud boards. 5MB install, ~150MB RAM usage
 - Pull requests linked to an issue (GitHub and others), when your Jira site is connected to them
 - An epics list, and filtering by epic on the board and backlog
 - Issue details in their own windows or tabs, and starred issues and epics
-- A menu bar icon with your issues, plus notifications when you're assigned or mentioned
+- A menu bar icon with your issues, plus notifications when you're assigned or mentioned, or when an issue you're assigned, reported or starred gets a comment or changes status
 
 Nira talks to your Jira site directly, with your email and an API token. Nothing goes through a third-party server. The token is stored in your login keychain.
 
@@ -37,7 +37,7 @@ Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Nira.app`
 
 Then:
 
-- **Notifications:** allow them when asked, to be told when you're assigned or mentioned.
+- **Notifications:** allow them when asked, to be told about assignments, mentions, comments and status changes.
 - **Keychain:** when Nira asks to use the saved API token, enter your Mac password and click **Always Allow**.
 
 Nira also adds an icon to the menu bar.
@@ -84,6 +84,7 @@ BOARD_ID=12, 34   # one ID or several, separated by commas
 | Jira site         | Must be https.                                                                                                                                      |
 | Email / API token | Used for Basic auth. To change the token, paste a new one and save it.                                                                              |
 | Boards            | Any number. They're listed in the sidebar. The board, sprints and backlog all follow the one picked there, and the last board picked is remembered. |
+| Notifications     | Turn comment and status change notifications on or off. Assignments and mentions always notify.                                                     |
 | Text size         | Also View › Bigger Text (⌘=), Smaller Text (⌘−), Actual Size Text (⌘0).                                                                             |
 
 Changing the site, email, token or boards reloads the board once you stop typing.
@@ -121,7 +122,7 @@ Nira covers day-to-day board work. For anything else, use the Jira site. Right-c
 
 - `App/` app entry, scenes, menu commands
 - `Jira/` `JiraClient` (Basic auth, paging), Codable models
-- `Store/` `AppSettings` (connection settings), `BoardStore` (board state and filters; writes in `BoardStore+Actions`), `DetailStore`, `StarStore`, `InboxStore` (menu bar issues, assigned/mention notifications)
+- `Store/` `AppSettings` (connection settings), `BoardStore` (board state and filters; writes in `BoardStore+Actions`), `DetailStore`, `StarStore`, `InboxStore` (menu bar issues, notifications)
 - `Views/` sidebar, board, columns, cards, settings, board picker
 - `Support/` Keychain and Jira duration helpers
 

@@ -13,11 +13,12 @@ struct JiraNativeApp: App {
         // Before anything reads UserDefaults or the Keychain.
         LegacyMigration.run()
         _board = State(initialValue: BoardStore())
-        _stars = State(initialValue: StarStore())
+        let stars = StarStore()
+        _stars = State(initialValue: stars)
         let settings = AppSettings()
         _settings = State(initialValue: settings)
         _details = State(initialValue: DetailStore(settings: settings))
-        let inbox = InboxStore(settings: settings)
+        let inbox = InboxStore(settings: settings, stars: stars)
         _inbox = State(initialValue: inbox)
         // Poll from launch, whether or not any window or the menu is open.
         Task { @MainActor in inbox.start() }

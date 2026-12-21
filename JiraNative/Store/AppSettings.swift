@@ -13,6 +13,9 @@ final class AppSettings {
     var boardId: String { didSet { defaults.set(boardId, forKey: "boardId") } }
     /// The board picked in the sidebar, when there's more than one.
     var activeBoardId: Int { didSet { defaults.set(activeBoardId, forKey: "activeBoardId") } }
+    /// Notify about comments and status changes on issues I'm assigned, reported or starred.
+    var notifyComments: Bool { didSet { defaults.set(notifyComments, forKey: "notifyComments") } }
+    var notifyStatus: Bool { didSet { defaults.set(notifyStatus, forKey: "notifyStatus") } }
     /// Read from the Keychain once per launch; written back only by `saveToken`.
     private(set) var token: String
 
@@ -21,6 +24,8 @@ final class AppSettings {
         baseURL = defaults.string(forKey: "baseURL") ?? ""
         boardId = defaults.string(forKey: "boardId") ?? ""
         activeBoardId = defaults.integer(forKey: "activeBoardId")
+        notifyComments = defaults.object(forKey: "notifyComments") as? Bool ?? true
+        notifyStatus = defaults.object(forKey: "notifyStatus") as? Bool ?? true
         token = Keychain.read(account: Self.tokenAccount) ?? ""
     }
 

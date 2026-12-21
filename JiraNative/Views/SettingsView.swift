@@ -40,6 +40,15 @@ struct SettingsView: View {
                 Text("Also View › Bigger Text (⌘=) and Smaller Text (⌘−).").font(.ui(.caption)).foregroundStyle(.secondary)
             }
             Section {
+                Toggle("New comments", isOn: $settings.notifyComments)
+                Toggle("Status changes", isOn: $settings.notifyStatus)
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("For issues you're assigned, reported or starred. You're always told when you're assigned or mentioned.")
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
+            }
+            Section {
                 if settings.isComplete {
                     Label("Ready. The board loads in the main window.", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)

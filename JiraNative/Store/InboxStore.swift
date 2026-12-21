@@ -3,24 +3,19 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// My open issues (for the menu bar) and notifications when I'm assigned an issue or
-/// mentioned in a comment. Polls Jira while the app runs, independent of any window.
+/// My open issues (for the menu bar) and notifications when I'm assigned an issue or mentioned
+/// in a comment, or when an issue I follow (assigned, reported or starred) gets a comment or
+/// changes status. Polls Jira while the app runs, independent of any window.
 @Observable
 final class InboxStore {
     static let pollInterval: Duration = .seconds(120)
 
-    struct Mention: Codable, Identifiable, Hashable {
-        var id: String          // comment id
-        var key: String
-        var summary: String
-        var author: String
-        var text: String
-        var at: Date
-    }
+    /// More new activity than this at once (say, after a weekend) is summed up in one notification.
+    private static let maxNotifications = 6
 
     private(set) var mine: [Issue] = []
     /// Newest first, capped.
-    private(set) var mentions: [Mention] = []
+    private(set) var activity: [Activity] = []
     private(set) var isLoading = false
     private(set) var error: String?
     private(set) var lastCheck: Date?
@@ -31,6 +26,7 @@ final class InboxStore {
     static var selfAssigned: Set<String> = []
 
     private let settings: AppSettings
+    private let stars: StarStore
     private let defaults = UserDefaults.standard
     private var me: JiraUser?
     private var pollTask: Task<Void, Never>?
@@ -43,20 +39,22 @@ final class InboxStore {
         get { defaults.stringArray(forKey: "inbox.assigned").map(Set.init) }
         set { defaults.set(newValue.map(Array.init), forKey: "inbox.assigned") }
     }
-    private var seenComments: [String] {
+    /// Activity ids already handled.
+    private var seenActivity: [String] {
         get { defaults.stringArray(forKey: "inbox.comments") ?? [] }
-        set { defaults.set(Array(newValue.suffix(300)), forKey: "inbox.comments") }
+        set { defaults.set(Array(newValue.suffix(1000)), forKey: "inbox.comments") }
     }
-    private var mentionsSince: Date? {
+    private var activitySince: Date? {
         get { defaults.object(forKey: "inbox.mentionsSince") as? Date }
         set { defaults.set(newValue, forKey: "inbox.mentionsSince") }
     }
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, stars: StarStore) {
         self.settings = settings
+        self.stars = stars
         if let data = defaults.data(forKey: "inbox.mentions"),
-           let saved = try? JSONDecoder().decode([Mention].self, from: data) {
-            mentions = saved
+           let saved = try? JSONDecoder().decode([Activity].self, from: data) {
+            activity = saved
         }
         notifier.onOpen = { [weak self] key in self?.openRequest = key }
         UNUserNotificationCenter.current().delegate = notifier
@@ -82,7 +80,7 @@ final class InboxStore {
                 me = try await client.get("rest/api/3/myself")
             }
             try await loadMine(client)
-            try await checkMentions(client)
+            try await checkActivity(client)
             lastCheck = .now
             error = nil
         } catch {
@@ -90,9 +88,9 @@ final class InboxStore {
         }
     }
 
-    func clearMentions() {
-        mentions = []
-        saveMentions()
+    func clearActivity() {
+        activity = []
+        saveActivity()
     }
 
     // MARK: Assigned
@@ -115,51 +113,81 @@ final class InboxStore {
         mine = issues
     }
 
-    // MARK: Mentions
+    // MARK: Activity
 
-    private func checkMentions(_ client: JiraClient) async throws {
+    private func checkActivity(_ client: JiraClient) async throws {
         guard let myId = me?.accountId else { return }
         let now = Date.now
-        guard let since = mentionsSince else {
-            mentionsSince = now // first run: start from here, don't flood with old mentions
+        guard let since = activitySince else {
+            activitySince = now // first run: start from here, don't flood with old activity
             return
         }
-        // Small overlap so nothing slips between polls; seen comment ids stop duplicates.
+        // Small overlap so nothing slips between polls; seen ids stop duplicates.
         let minutes = max(5, Int(now.timeIntervalSince(since) / 60) + 3)
         let window = "updated >= -\(min(minutes, 60 * 24 * 7))m"
-        let issues: [Issue]
-        do {
-            issues = try await search(client, mentionJQLWorks ? "comment ~ currentUser() AND \(window)" : "watcher = currentUser() AND \(window)")
-        } catch let e as JiraError where e.status == 400 && mentionJQLWorks {
-            mentionJQLWorks = false
-            issues = try await search(client, "watcher = currentUser() AND \(window)")
-        }
+        let cutoff = since.addingTimeInterval(-180)
+        let wantComments = settings.notifyComments, wantStatus = settings.notifyStatus
 
-        var seen = seenComments
-        var found: [Mention] = []
-        for issue in issues {
-            nonisolated struct Comments: Decodable { var comments: [Comment] }
-            let page: Comments = try await client.get("rest/api/3/issue/\(issue.key)/comment?orderBy=-created&maxResults=30")
-            for c in page.comments where !seen.contains(c.id) && c.author?.accountId != myId {
-                guard let body = c.body, Self.mentions(myId, in: body),
-                      let at = JiraDate.parse(c.updated ?? c.created), at >= since.addingTimeInterval(-180) else { continue }
-                seen.append(c.id)
-                found.append(Mention(id: c.id, key: issue.key, summary: issue.fields.summary,
-                                     author: c.author?.displayName ?? "Someone", text: Self.plainText(body), at: at))
+        let followed = wantComments || wantStatus ? try await followedIssues(client, window) : []
+        let followedKeys = Set(followed.map(\.key))
+        let mentioning = try await mentioningIssues(client, window).filter { !followedKeys.contains($0.key) }
+
+        let seen = Set(seenActivity)
+        var found: [Activity] = []
+        for issue in followed + mentioning {
+            let isFollowed = followedKeys.contains(issue.key)
+            do {
+                nonisolated struct Comments: Decodable { var comments: [Comment] }
+                let page: Comments = try await client.get("rest/api/3/issue/\(issue.key)/comment?orderBy=-created&maxResults=30")
+                found += Activity.comments(page.comments, on: issue, me: myId, since: cutoff, all: isFollowed && wantComments)
+                if isFollowed && wantStatus {
+                    nonisolated struct History: Decodable { var changelog: Changelog? }
+                    let h: History = try await client.get("rest/api/3/issue/\(issue.key)?fields=status&expand=changelog")
+                    if let change = Activity.statusChange(h.changelog?.histories ?? [], on: issue, me: myId, since: cutoff) {
+                        found.append(change)
+                    }
+                }
+            } catch let e as JiraError where e.status == 403 || e.status == 404 {
+                continue // Deleted or hidden since the search: don't let it block the rest.
             }
         }
-        seenComments = seen
-        mentionsSince = now
+        found = found.filter { !seen.contains($0.id) }.sorted { $0.at < $1.at }
+        seenActivity += found.map(\.id)
+        activitySince = now
         guard !found.isEmpty else { return }
-        for m in found.sorted(by: { $0.at < $1.at }) {
-            notify(id: "mention-\(m.id)", title: "\(m.author) mentioned you on \(m.key)", body: m.text, key: m.key)
+        notify(found)
+        activity = Array((found.reversed() + activity).prefix(30))
+        saveActivity()
+    }
+
+    /// Recently updated issues I'm assigned, reported or starred.
+    private func followedIssues(_ client: JiraClient, _ window: String) async throws -> [Issue] {
+        var starred = Array(stars.stars.map(\.key).prefix(100))
+        while true {
+            let keys = starred.isEmpty ? "" : " OR key in (\(starred.map { "\"\($0)\"" }.joined(separator: ",")))"
+            do {
+                return try await search(client, "(assignee = currentUser() OR reporter = currentUser()\(keys)) AND \(window) ORDER BY updated DESC")
+            } catch let e as JiraError where e.status == 400 && !starred.isEmpty {
+                // One deleted issue fails the whole query. Jira names it, so leave it out and retry.
+                let named = Set(e.message.split { !($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }.map(String.init))
+                let rest = starred.filter { !named.contains($0) }
+                starred = rest.count < starred.count ? rest : []
+            }
         }
-        mentions = Array((found.sorted { $0.at > $1.at } + mentions).prefix(20))
-        saveMentions()
+    }
+
+    /// Recently updated issues with a comment that mentions me.
+    private func mentioningIssues(_ client: JiraClient, _ window: String) async throws -> [Issue] {
+        do {
+            return try await search(client, mentionJQLWorks ? "comment ~ currentUser() AND \(window)" : "watcher = currentUser() AND \(window)")
+        } catch let e as JiraError where e.status == 400 && mentionJQLWorks {
+            mentionJQLWorks = false
+            return try await search(client, "watcher = currentUser() AND \(window)")
+        }
     }
 
     private func search(_ client: JiraClient, _ jql: String) async throws -> [Issue] {
-        let page: Page<Issue> = try await client.get(Self.searchPath(jql, fields: "summary,status", max: 50))
+        let page: Page<Issue> = try await client.get(Self.searchPath(jql, fields: "summary,status", max: 100))
         return page.items
     }
 
@@ -169,44 +197,31 @@ final class InboxStore {
         return "rest/api/3/search/jql?\(c.percentEncodedQuery ?? "")"
     }
 
-    private func saveMentions() {
-        if let data = try? JSONEncoder().encode(mentions) { defaults.set(data, forKey: "inbox.mentions") }
-    }
-
-    // MARK: ADF helpers
-
-    static func mentions(_ accountId: String, in node: JSONValue) -> Bool {
-        if node.nodeType == "mention", node.attrs?["id"]?.string == accountId { return true }
-        return node.content.contains { mentions(accountId, in: $0) }
-    }
-
-    /// Flattened text of an ADF document, one line per block, for notification bodies.
-    static func plainText(_ node: JSONValue) -> String {
-        var out = ""
-        func walk(_ n: JSONValue) {
-            switch n.nodeType {
-            case "text": out += n["text"]?.string ?? ""
-            case "mention": out += n.attrs?["text"]?.string ?? "@someone"
-            case "hardBreak": out += " "
-            case "mediaSingle", "mediaGroup", "media": out += "[image] "
-            default:
-                n.content.forEach(walk)
-                if ["paragraph", "heading", "codeBlock", "listItem", "blockquote"].contains(n.nodeType) { out += "\n" }
-            }
-        }
-        walk(node)
-        return out.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }.joined(separator: " ").prefix(240).description
+    private func saveActivity() {
+        if let data = try? JSONEncoder().encode(activity) { defaults.set(data, forKey: "inbox.mentions") }
     }
 
     // MARK: Notifications
 
-    private func notify(id: String, title: String, body: String, key: String) {
+    /// One notification each, mentions first; any past the limit are only counted.
+    private func notify(_ found: [Activity]) {
+        let ranked = found.filter(\.isMention).reversed() + found.filter { !$0.isMention }.reversed()
+        for a in ranked.prefix(Self.maxNotifications).sorted(by: { $0.at < $1.at }) {
+            notify(id: "activity-\(a.id)", title: a.notificationTitle, body: a.notificationBody, key: a.key)
+        }
+        let more = ranked.count - Self.maxNotifications
+        if more > 0 {
+            notify(id: "activity-more", title: more == 1 ? "1 more update" : "\(more) more updates",
+                   body: "See Activity in the menu bar.", key: nil)
+        }
+    }
+
+    private func notify(id: String, title: String, body: String, key: String?) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        content.userInfo = ["key": key]
+        if let key { content.userInfo = ["key": key] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 }

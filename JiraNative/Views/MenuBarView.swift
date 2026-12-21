@@ -20,7 +20,7 @@ struct MenuBarLabel: View {
     }
 }
 
-/// The menu bar panel: my open issues by status, then recent mentions.
+/// The menu bar panel: my open issues by status, then recent activity.
 struct MenuBarView: View {
     @Environment(InboxStore.self) private var inbox
     @Environment(AppSettings.self) private var settings
@@ -43,16 +43,16 @@ struct MenuBarView: View {
                             row(key: issue.key, title: issue.fields.summary, type: issue.fields.issuetype?.name)
                         }
                     }
-                    if !inbox.mentions.isEmpty {
+                    if !inbox.activity.isEmpty {
                         HStack {
-                            sectionTitle("Mentions")
+                            sectionTitle("Activity")
                             Spacer()
-                            Button("Clear") { inbox.clearMentions() }
+                            Button("Clear") { inbox.clearActivity() }
                                 .buttonStyle(.link).pointerStyle(.link).font(.ui(.caption)).padding(.trailing, 10).padding(.top, 8)
                         }
-                        ForEach(inbox.mentions) { m in
-                            row(key: m.key, title: "\(m.author): \(m.text)", type: nil,
-                                detail: m.at.formatted(.relative(presentation: .named)))
+                        ForEach(inbox.activity) { a in
+                            row(key: a.key, title: "\(a.author): \(a.text)", type: nil, icon: icon(a),
+                                detail: a.at.formatted(.relative(presentation: .named)))
                         }
                     }
                 }
@@ -128,14 +128,27 @@ struct MenuBarView: View {
         Text(s).foregroundStyle(.secondary).padding(12)
     }
 
-    private func row(key: String, title: String, type: String?, detail: String? = nil) -> some View {
+    private func icon(_ a: Activity) -> (name: String, label: String) {
+        switch a.kind ?? .mention {
+        case .mention: ("at", "Mention")
+        case .comment: ("text.bubble", "Comment")
+        case .status: ("arrow.right", "Status change")
+        }
+    }
+
+    private func row(key: String, title: String, type: String?, icon: (name: String, label: String)? = nil, detail: String? = nil) -> some View {
         MenuRow {
             show { openWindow(id: "issue", value: key) }
         } content: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(type.flatMap { issueTypeColors[$0.lowercased()] } ?? .secondary.opacity(0.5))
-                    .frame(width: 6, height: 6)
+                if let icon {
+                    Image(systemName: icon.name).font(.ui(.caption)).foregroundStyle(.secondary)
+                        .frame(width: UIScale.pt(14)).accessibilityLabel(icon.label)
+                } else {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(type.flatMap { issueTypeColors[$0.lowercased()] } ?? .secondary.opacity(0.5))
+                        .frame(width: 6, height: 6)
+                }
                 Text(key).font(.ui(.caption).monospaced()).foregroundStyle(.secondary)
                 Text(title).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
