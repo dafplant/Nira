@@ -87,6 +87,18 @@ extension BoardStore {
         }
     }
 
+    /// Makes a transition picked from a card's menu. The card moves once Jira accepts it.
+    func move(_ key: String, transitionId: String, prompt: TransitionPrompt) async {
+        guard let issue = issues.first(where: { $0.key == key }), !busyKeys.contains(key) else { return }
+        busyKeys.insert(key)
+        defer { busyKeys.remove(key) }
+        do {
+            _ = try await transition(issue, to: .transition(id: transitionId), prompt: prompt)
+        } catch {
+            self.error = "\(key): \(error.localizedDescription)"
+        }
+    }
+
     // MARK: Assignment
 
     func assign(_ key: String, to user: JiraUser?) async throws {

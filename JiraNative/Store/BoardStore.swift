@@ -48,6 +48,19 @@ final class BoardStore {
     /// Issues with a write in flight (dimmed on the board).
     var busyKeys: Set<String> = []
 
+    /// The last transitions seen for each project, type and status: a card's menu starts from
+    /// these while its own load.
+    @ObservationIgnored private var transitionHints: [String: [Transition]] = [:]
+
+    private func hintKey(_ issue: Issue) -> String {
+        let project = issue.key.split(separator: "-").dropLast().joined(separator: "-")
+        return "\(project)|\(issue.fields.issuetype?.name ?? "")|\(issue.fields.status.id)"
+    }
+
+    func transitionHint(_ issue: Issue) -> [Transition]? { transitionHints[hintKey(issue)] }
+
+    func setTransitionHint(_ list: [Transition], for issue: Issue) { transitionHints[hintKey(issue)] = list }
+
     var isLoading = false
     var error: String?
     var lastLoad: Date?

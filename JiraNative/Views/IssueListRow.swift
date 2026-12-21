@@ -61,6 +61,7 @@ struct IssueListRow: View {
             if let jiraURL { Button("Open in Jira") { openURL(jiraURL) } }
             Button(starred ? "Unstar" : "Star") { stars.toggle(issue) }
             Button("Copy Key") { copy(issue.key) }
+            Button("Copy Branch Name") { copy(issue.branchName) }
             if let jiraURL { Button("Copy Link") { copy(jiraURL.absoluteString) } }
         }
     }

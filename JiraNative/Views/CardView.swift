@@ -15,7 +15,10 @@ struct CardView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(TransitionPrompter.self) private var prompter
     @State private var hovering = false
+    /// For the "Move to" menu. A context menu can't wait for them, so hovering loads them.
+    @State private var transitions: [Transition]?
     let issue: Issue
 
     private static let priorities: [String: (String, Color)] = [
@@ -118,24 +121,59 @@ struct CardView: View {
                   board.selectedKey != issue.key else { return }
             details.prefetch(issue.key, estField: board.estField)
         }
+        .task(id: "\(hovering)|\(f.status.id)") {
+            guard hovering else { return }
+            transitions = board.transitionHint(issue)
+            guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+            loadTransitions()
+        }
+        .onChange(of: f.status.id) { transitions = nil }
         .accessibilityAddTraits(.isButton)
         .pointerStyle(.link)
         .contextMenu {
+            Menu("Move to") {
+                if let transitions = transitions ?? board.transitionHint(issue) {
+                    if transitions.isEmpty { Text("No moves available") }
+                    ForEach(transitions) { t in
+                        Button(t.label) {
+                            Task {
+                                await board.move(issue.key, transitionId: t.id, prompt: prompter.ask)
+                                details.invalidate(issue.key)
+                            }
+                        }
+                    }
+                } else {
+                    Text("Loading… open this menu again")
+                }
+            }
+            .disabled(board.busyKeys.contains(issue.key))
+            Divider()
             Button("Open in New Tab") { IssueTabs.open(issue.key, with: openWindow) }
             Button("Open in New Window") { openWindow(id: "issue", value: issue.key) }
             if let jiraURL { Button("Open in Jira") { openURL(jiraURL) } }
             Button(stars.isStarred(issue.key) ? "Unstar" : "Star") { stars.toggle(issue) }
-            Button("Copy Key") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(issue.key, forType: .string)
-            }
-            if let jiraURL {
-                Button("Copy Link") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(jiraURL.absoluteString, forType: .string)
-                }
-            }
+            Divider()
+            Button("Copy Key") { copy(issue.key) }
+            Button("Copy Branch Name") { copy(issue.branchName) }
+            if let jiraURL { Button("Copy Link") { copy(jiraURL.absoluteString) } }
         }
+    }
+
+    /// Not tied to the hover: opening the menu ends it, and the request should still finish.
+    private func loadTransitions() {
+        let issue = issue
+        Task {
+            guard let list = try? await board.transitions(for: issue.key) else { return }
+            board.setTransitionHint(list, for: issue)
+            // It may have moved while this loaded.
+            let now = board.issues.first { $0.key == issue.key }?.fields.status.id
+            if now == issue.fields.status.id { transitions = list }
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 

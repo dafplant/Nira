@@ -73,6 +73,10 @@ final class DetailStore {
         try await client().pullRequests(issueId: issueId)
     }
 
+    func history(_ key: String) async throws -> [HistoryEntry] {
+        try await client().history(of: key)
+    }
+
     // MARK: Attachments
 
     func image(for attachment: Attachment) async throws -> NSImage {

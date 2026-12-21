@@ -8,6 +8,7 @@ struct BoardView: View {
     var body: some View {
         @Bindable var board = board
         content
+            .environment(prompter)
             .uiScaled()
             .searchable(text: $board.query, placement: .toolbar, prompt: "Filter issues")
             .toolbar {

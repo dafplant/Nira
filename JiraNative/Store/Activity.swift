@@ -80,14 +80,14 @@ struct Activity: Codable, Identifiable, Hashable {
 }
 
 /// An issue's `expand=changelog`.
-nonisolated struct Changelog: Decodable, Sendable {
-    nonisolated struct Item: Decodable, Sendable {
+nonisolated struct Changelog: Codable, Sendable {
+    nonisolated struct Item: Codable, Sendable {
         var field: String
         var from: String?
         var to: String?
         private enum CodingKeys: String, CodingKey { case field, from = "fromString", to = "toString" }
     }
-    nonisolated struct History: Decodable, Sendable {
+    nonisolated struct History: Codable, Sendable {
         var id: String
         var author: JiraUser?
         var created: String

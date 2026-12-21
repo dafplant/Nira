@@ -35,6 +35,8 @@ struct IssueDetailView: View {
     @State private var inlineComposer: InlineComposer?
     @State private var deleting: Comment?
     @State private var linkCopied = false
+    @State private var branchCopied = false
+    @State private var showHistory = false
     @State private var showSprints = false
     @State private var showLinks = false
 
@@ -241,12 +243,28 @@ struct IssueDetailView: View {
                         }
                     }
                 }
-                section("Comments (\(comments.count))") {
-                    CommentComposer(key: key, mode: .new, onSaved: commentsChanged)
-                    ForEach(comments) { c in
-                        CommentView(comment: c, attachments: d.attachments, issueKey: key, me: board.me?.accountId,
-                                    inline: $inlineComposer, onSaved: commentsChanged, onDelete: { deleting = c })
+                section("Activity") {
+                    Picker("Activity", selection: $showHistory) {
+                        Text("Comments (\(comments.count))").tag(false)
+                        Text("History").tag(true)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    // Hidden rather than removed, so switching keeps a half-written comment.
+                    VStack(alignment: .leading, spacing: 8) {
+                        CommentComposer(key: key, mode: .new, onSaved: commentsChanged)
+                        ForEach(comments) { c in
+                            CommentView(comment: c, attachments: d.attachments, issueKey: key, me: board.me?.accountId,
+                                        inline: $inlineComposer, onSaved: commentsChanged, onDelete: { deleting = c })
+                        }
+                    }
+                    .frame(height: showHistory ? 0 : nil, alignment: .top)
+                    .clipped()
+                    .opacity(showHistory ? 0 : 1)
+                    .disabled(showHistory)
+                    .accessibilityHidden(showHistory)
+                    if showHistory { HistoryView(issueKey: key, reload: loads).id(key) }
                 }
             }
             .padding([.horizontal, .bottom], 20)
@@ -267,13 +285,14 @@ struct IssueDetailView: View {
         }
     }
 
-    private func copyLink(_ url: URL) {
+    /// Copies, then shows a tick on the button for a moment.
+    private func copy(_ text: String, shown: Binding<Bool>) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.absoluteString, forType: .string)
-        linkCopied = true
+        NSPasteboard.general.setString(text, forType: .string)
+        shown.wrappedValue = true
         Task {
             try? await Task.sleep(for: .seconds(1.5))
-            linkCopied = false
+            shown.wrappedValue = false
         }
     }
 
@@ -303,7 +322,7 @@ struct IssueDetailView: View {
             SelectableLabel(text: key, font: .monospacedSystemFont(ofSize: UIScale.pt(NSFont.systemFontSize + 1), weight: .bold))
                 .fixedSize()
             if let url = settings.siteURL?.appending(path: "browse/\(key)") {
-                Button { copyLink(url) } label: {
+                Button { copy(url.absoluteString, shown: $linkCopied) } label: {
                     Image(systemName: linkCopied ? "checkmark" : "link")
                         .foregroundStyle(linkCopied ? Color.green : Theme.muted)
                 }
@@ -311,6 +330,13 @@ struct IssueDetailView: View {
                 .accessibilityLabel("Copy Jira link")
                 .pointerStyle(.link)
             }
+            Button { copy(d.issue.branchName, shown: $branchCopied) } label: {
+                Image(systemName: branchCopied ? "checkmark" : "arrow.triangle.branch")
+                    .foregroundStyle(branchCopied ? Color.green : Theme.muted)
+            }
+            .help(branchCopied ? "Copied" : "Copy branch name: \(d.issue.branchName)")
+            .accessibilityLabel("Copy branch name")
+            .pointerStyle(.link)
             Spacer()
             Button { stars.set(d.issue, starred: !starred) } label: {
                 Image(systemName: starred ? "star.fill" : "star").foregroundStyle(starred ? Theme.star : Theme.muted)
